@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Image, Pressable, StyleSheet, Text, View, type TextStyle, type ViewStyle } from "react-native";
-import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Polyline, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, Polyline, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { colors, fonts, t, type Language, type Place, type StringKey } from "@vahanax/shared";
 
 export const LangContext = React.createContext<{ lang: Language; setLang: (l: Language) => void }>({ lang: "te", setLang: () => {} });
@@ -41,6 +41,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         ) : null}
       </View>
     </ToastContext.Provider>
+  );
+}
+
+// ---------- Gradient fill (fills parent card; needs viewBox + preserveAspectRatio none,
+// otherwise react-native-svg sizes the rect to its intrinsic box and clips) ----------
+let gradSeq = 0;
+export function GradientFill({ from, to, x2 = 1, y2 = 0.3 }: { from: string; to: string; x2?: number; y2?: number }) {
+  const id = React.useMemo(() => `gf${++gradSeq}`, []);
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs><LinearGradient id={id} x1="0" y1="0" x2={x2} y2={y2}>
+        <Stop offset="0" stopColor={from}/><Stop offset="1" stopColor={to}/>
+      </LinearGradient></Defs>
+      <Rect x="0" y="0" width="100" height="100" fill={`url(#${id})`}/>
+    </Svg>
   );
 }
 
@@ -370,8 +385,8 @@ export function MockMap({ pickupLabel, dropLabel, progress, height = 252, showVe
         <Path d="M-8 280 L140 84 L238 0" stroke="#D9D4C4" strokeWidth="1.6" strokeDasharray="7 7" fill="none"/>
         <Rect x="118" y="206" width="24" height="17" rx="4" fill="#F5B301" stroke="#fff" strokeWidth="2"/>
         <SvgText x="124" y="218" fontSize="10" fontWeight="800" fill="#4A3F00">65</SvgText>
-        <G transform="rotate(6 250 120)"><SvgText x="222" y="122" fontSize="11" fontWeight="700" fill={colors.faint}>{dropLabel} Road</SvgText></G>
-        <SvgText x="30" y="104" fontSize="11" fontWeight="700" fill={colors.faint}>{tr("mapMarketYard")}</SvgText>
+        <G transform="rotate(6 248 134)"><SvgText x="248" y="134" textAnchor="middle" fontSize="11" fontWeight="700" fill={colors.faint} stroke="#F2F0E9" strokeWidth="2">{dropLabel} Road</SvgText></G>
+        <SvgText x="42" y="104" fontSize="11" fontWeight="700" fill={colors.faint} stroke="#F2F0E9" strokeWidth="2">{tr("mapMarketYard")}</SvgText>
         {[[128, 118], [322, 130], [52, 168], [210, 248]].map(([x, y], i) => (
           <Circle key={i} cx={x} cy={y} r="9" fill="#B9D6A4"/>
         ))}
@@ -381,19 +396,19 @@ export function MockMap({ pickupLabel, dropLabel, progress, height = 252, showVe
         {!showVehicle && [[150, 96], [258, 196], [96, 168]].map(([x, y], i) => (
           <Circle key={i} cx={x} cy={y} r="5.5" fill={colors.primary} stroke="#fff" strokeWidth="2.5"/>
         ))}
-        <Circle cx="70" cy="226" r="14" fill={colors.pickupGreen} stroke="#fff" strokeWidth="3.5"/>
+        <Circle cx="70" cy="226" r="14" fill={colors.pickupGreen} stroke="#fff" strokeWidth="2.5"/>
         <Path d="M70 232v-12m-4.5 4.5L70 220l4.5 4.5" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
-        <SvgText x="60" y="204" fontSize="12.5" fontWeight="800" fill={colors.ink2}>{pickupLabel}</SvgText>
-        <Circle cx="288" cy="96" r="14" fill={colors.red} stroke="#fff" strokeWidth="3.5"/>
+        <SvgText x="70" y="203" textAnchor="middle" fontSize="12.5" fontWeight="800" fill={colors.ink2} stroke="#F2F0E9" strokeWidth="2.5">{pickupLabel}</SvgText>
+        <Circle cx="288" cy="96" r="14" fill={colors.red} stroke="#fff" strokeWidth="2.5"/>
         <Path d="M288 90v12m4.5-4.5L288 102l-4.5-4.5" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
-        <SvgText x="254" y="74" fontSize="12.5" fontWeight="800" fill={colors.ink2}>{dropLabel}</SvgText>
+        <SvgText x="288" y="73" textAnchor="middle" fontSize="12.5" fontWeight="800" fill={colors.ink2} stroke="#F2F0E9" strokeWidth="2.5">{dropLabel}</SvgText>
         {showVehicle && (
           <G>
-            <Circle cx={tx} cy={ty} r="19" fill="#fff" stroke={colors.primary} strokeWidth="3.5"/>
+            <Circle cx={tx} cy={ty} r="19" fill="#fff" stroke={colors.primary} strokeWidth="2.5"/>
             <G transform={`translate(${tx - 13} ${ty - 10}) scale(0.33)`}>
-              <Rect x="4" y="13" width="42" height="29" rx="4" fill="#fff" stroke="#C9D9F8" strokeWidth="3"/>
+              <Rect x="4" y="13" width="42" height="29" rx="4" fill="#fff" stroke="#C9D9F8" strokeWidth="2"/>
               <Rect x="4" y="13" width="42" height="9" fill={colors.primary}/>
-              <Path d="M46 42V20a4 4 0 0 1 4-4h7l9.5 11A6.5 6.5 0 0 1 68 33v9Z" fill="#fff" stroke="#C9D9F8" strokeWidth="3"/>
+              <Path d="M46 42V20a4 4 0 0 1 4-4h7l9.5 11A6.5 6.5 0 0 1 68 33v9Z" fill="#fff" stroke="#C9D9F8" strokeWidth="2"/>
               <Circle cx="18" cy="46" r="7" fill="#16233A"/><Circle cx="57" cy="46" r="7" fill="#16233A"/>
             </G>
           </G>

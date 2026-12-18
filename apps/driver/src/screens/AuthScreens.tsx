@@ -82,9 +82,9 @@ function LoginMapPattern() {
       <Rect x="0" y="0" width="380" height="520" fill={colors.loginBg}/>
       <Path d="M0 90 H380M0 200 H380M0 320 H380M0 440 H380M75 0 V520M170 0 V520M268 0 V520M340 0 V520" stroke="#FFFFFF" strokeWidth="9" opacity="0.75"/>
       <Path d="M0 145 H380M0 260 H380M122 0 V520M220 0 V520" stroke="#FFFFFF" strokeWidth="4" opacity="0.6"/>
-      <Polyline points="52,430 52,330 150,330 150,250 262,250 262,160 322,160" fill="none" stroke={colors.sky} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
+      <Polyline points="52,430 52,330 150,330 150,250 248,250 248,160 296,160" fill="none" stroke={colors.sky} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
       <Circle cx="52" cy="436" r="15" fill={colors.sky}/><Circle cx="52" cy="436" r="6.5" fill="#fff"/>
-      <Circle cx="328" cy="160" r="15" fill={colors.sky}/><Circle cx="328" cy="160" r="6.5" fill="#fff"/>
+      <Circle cx="302" cy="160" r="15" fill={colors.sky}/><Circle cx="302" cy="160" r="6.5" fill="#fff"/>
     </Svg>
   );
 }

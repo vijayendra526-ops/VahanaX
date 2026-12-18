@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { colors, estimateFare, formatRupees, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type StringKey } from "@vahanax/shared";
-import { AppHead, Avatar, BillRow, Card, GhostButton, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
+import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { DEMO_DRIVER, TRIP_OTP } from "../services/mockApi";
 
 // ---------------- Finding driver ----------------
@@ -60,7 +59,7 @@ export function AssignedScreen({ draft, go }: any) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <AppHead title={tr("driverFound")} sub={tr("bookingConfirmed")} step={3} steps={4} />
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={210} progress={0.12} />
         <View style={styles.pad}>
           <Card style={{ borderRadius: 18 }}>
@@ -128,7 +127,7 @@ export function TrackingScreen({ draft, go }: any) {
   const activeStep = progress < 15 ? 0 : progress < 80 ? 1 : 2;
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={252} progress={progress / 100} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
@@ -263,12 +262,7 @@ export function WalletScreen({ go }: any) {
       <AppHead title={tr("wallet")} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.pad}>
         <View style={styles.walletHero}>
-          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-            <Defs><LinearGradient id="wh" x1="0" y1="0" x2="1" y2="0.4">
-              <Stop offset="0" stopColor={colors.navy}/><Stop offset="1" stopColor={colors.primary}/>
-            </LinearGradient></Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#wh)"/>
-          </Svg>
+          <GradientFill from={colors.navy} to={colors.primary} y2={0.4} />
           <Text style={[styles.walletLabel, f(700)]}>{tr("walletBalance")}</Text>
           <Text style={[styles.walletAmount, f(800)]}>₹640</Text>
           <Text style={[styles.walletCoins, f(600)]}>{tr("walletCoins")}</Text>
@@ -279,12 +273,7 @@ export function WalletScreen({ go }: any) {
           { icon: "truck", title: tr("tripPayment"), right: "−₹720", onPress: () => toast(tr("tripPayment")) },
         ]} />
         <Pressable onPress={() => go("home")} style={[styles.rewardsBanner, { marginTop: 18 }]}>
-          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-            <Defs><LinearGradient id="rw2" x1="0" y1="0" x2="1" y2="0.3">
-              <Stop offset="0" stopColor={colors.rewardsFrom}/><Stop offset="1" stopColor={colors.rewardsTo}/>
-            </LinearGradient></Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#rw2)"/>
-          </Svg>
+          <GradientFill from={colors.rewardsFrom} to={colors.rewardsTo} />
           <View style={styles.coin}><Text style={[styles.coinText, f(800)]}>X</Text></View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.rewardsTitle, f(800)]}>{tr("rewardsTitle")}</Text>
@@ -383,7 +372,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  pad: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 20 },
+  pad: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 44 },
   footer: { backgroundColor: "#fff", paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16, shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 24, shadowOffset: { width: 0, height: -6 }, elevation: 8 },
   grip: { width: 42, height: 5, borderRadius: 99, backgroundColor: colors.borderStrong, alignSelf: "center", marginBottom: 14 },
   finding: { flex: 1, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingVertical: 40 },
@@ -405,7 +394,7 @@ const styles = StyleSheet.create({
   otpBannerSub: { color: "#BCD2F7", fontSize: 12.5, marginTop: 1 },
   otpCode: { color: colors.amber, fontSize: 27, letterSpacing: 3 },
   etaBig: { fontSize: 24, color: colors.ink },
-  trackSheet: { backgroundColor: colors.scrollBg, borderTopLeftRadius: 18, borderTopRightRadius: 18, marginTop: -18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 20 },
+  trackSheet: { backgroundColor: colors.scrollBg, borderTopLeftRadius: 18, borderTopRightRadius: 18, marginTop: -18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 36 },
   trackEta: { fontSize: 29, lineHeight: 32, color: colors.navy, letterSpacing: -0.3 },
   trackSub: { fontSize: 13, color: colors.muted, marginTop: 2 },
   trackPct: { fontSize: 17, color: colors.ink },
@@ -429,12 +418,12 @@ const styles = StyleSheet.create({
   bookingMeta: { fontSize: 13, color: colors.muted, marginTop: 2 },
   bookingFare: { fontSize: 16, color: colors.ink },
   bookingLink: { fontSize: 13.5, color: colors.primary },
-  walletHero: { borderRadius: 22, padding: 22, overflow: "hidden" },
+  walletHero: { backgroundColor: colors.navy, borderRadius: 22, padding: 22, overflow: "hidden" },
   walletLabel: { color: "#BCD2F7", fontSize: 13.5 },
   walletAmount: { color: "#fff", fontSize: 38, lineHeight: 42, marginTop: 4 },
   walletCoins: { color: "rgba(255,255,255,0.88)", fontSize: 13.5, marginTop: 4 },
   sectionLabel: { fontSize: 15, color: colors.muted, marginTop: 22, marginHorizontal: 2, marginBottom: 12 },
-  rewardsBanner: { flexDirection: "row", alignItems: "center", gap: 15, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 19, overflow: "hidden" },
+  rewardsBanner: { backgroundColor: colors.rewardsTo, flexDirection: "row", alignItems: "center", gap: 15, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 19, overflow: "hidden" },
   coin: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.amber, borderWidth: 3, borderColor: "#FFD166", alignItems: "center", justifyContent: "center" },
   coinText: { color: "#7A4A00", fontSize: 21 },
   rewardsTitle: { color: "#fff", fontSize: 17.5 },

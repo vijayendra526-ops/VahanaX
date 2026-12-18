@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { VEHICLES, colors, formatRupees, weightLabel, type Booking, type StringKey, type VehicleType } from "@vahanax/shared";
-import { AppHead, Avatar, BillRow, Card, Chip, GhostButton, Icon, Label, Logo, MenuList, MockMap, Plate, PrimaryButton, RouteSummary, Stars, Toggle, shadows, useF, useLang, useT, useToast } from "../components/ui";
+import { AppHead, Avatar, BillRow, Card, Chip, GhostButton, GradientFill, Icon, Label, Logo, MenuList, MockMap, Plate, PrimaryButton, RouteSummary, Stars, Toggle, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { TRIP_OTP } from "../services/mockApi";
 
 // Demo earnings split shown in the prototype (90% driver / 10% app).
@@ -69,7 +68,7 @@ export function DriverHomeScreen({ online, setOnline, go }: { online: boolean; s
   const toggle = (v: boolean) => { setOnline(v); toast(v ? tr("onlineToast") : tr("offlineToast")); };
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <View>
           <MockMap pickupLabel="Kaikalur" dropLabel="Gudivada" height={205} progress={0.12} />
           <View style={styles.homeHead}>
@@ -86,13 +85,7 @@ export function DriverHomeScreen({ online, setOnline, go }: { online: boolean; s
         <View style={styles.homeSheet}>
           <View style={styles.grip} />
           <View style={styles.onlineCard}>
-            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-              <Defs><LinearGradient id="oc" x1="0" y1="0" x2="1" y2="0.3">
-                <Stop offset="0" stopColor={online ? colors.greenDark : colors.body}/>
-                <Stop offset="1" stopColor={online ? colors.green : colors.ink2}/>
-              </LinearGradient></Defs>
-              <Rect x="0" y="0" width="100%" height="100%" fill="url(#oc)"/>
-            </Svg>
+            <GradientFill from={online ? colors.greenDark : colors.body} to={online ? colors.green : colors.ink2} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.onlineTitle, f(800)]}>{online ? tr("youAreOnline") : tr("youAreOffline")}</Text>
               <Text style={[styles.onlineSub, f(600)]}>{online ? tr("onlineSub") : tr("offlineSub")}</Text>
@@ -194,7 +187,7 @@ export function PickupScreen({ request, onStartTrip }: { request: Booking; onSta
   const [arrived, setArrived] = useState(false);
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <MockMap pickupLabel={request.pickup.name} dropLabel={request.drop.name} height={176} progress={0.1} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
@@ -277,7 +270,7 @@ export function DriverTripScreen({ request, onComplete }: { request: Booking; on
   const activeStep = progress < 15 ? 0 : progress < 80 ? 1 : 2;
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <MockMap pickupLabel={request.pickup.name} dropLabel={request.drop.name} height={252} progress={progress / 100} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
@@ -372,12 +365,7 @@ export function EarningsScreen() {
       <AppHead title={tr("earnings")} sub={tr("earningsSub")} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.pad}>
         <View style={styles.earnHero}>
-          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-            <Defs><LinearGradient id="eh" x1="0" y1="0" x2="1" y2="0.4">
-              <Stop offset="0" stopColor={colors.greenDark}/><Stop offset="1" stopColor={colors.green}/>
-            </LinearGradient></Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#eh)"/>
-          </Svg>
+          <GradientFill from={colors.greenDark} to={colors.green} y2={0.4} />
           <Text style={[styles.earnHeroLabel, f(700)]}>{tr("todayEarnings")}</Text>
           <Text style={[styles.earnHeroAmount, f(800)]}>₹2,840</Text>
           <Text style={[styles.earnHeroSub, f(600)]}>{tr("earningsHeroSub")}</Text>
@@ -445,7 +433,7 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  pad: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 20 },
+  pad: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 44 },
   footer: { backgroundColor: "#fff", paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16, shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 24, shadowOffset: { width: 0, height: -6 }, elevation: 8 },
   grip: { width: 42, height: 5, borderRadius: 99, backgroundColor: colors.borderStrong, alignSelf: "center", marginBottom: 14 },
   input: { backgroundColor: "#fff", borderWidth: 1.5, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 16, minHeight: 56, fontSize: 16, color: colors.ink },
@@ -460,8 +448,8 @@ const styles = StyleSheet.create({
   hello: { fontSize: 17, color: colors.ink },
   helloSub: { fontSize: 12.5, color: colors.body2, marginTop: 1 },
   bell: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", ...shadows.cardShadow },
-  homeSheet: { backgroundColor: colors.scrollBg, borderTopLeftRadius: 18, borderTopRightRadius: 18, marginTop: -18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 20 },
-  onlineCard: { flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 19, overflow: "hidden" },
+  homeSheet: { backgroundColor: colors.scrollBg, borderTopLeftRadius: 18, borderTopRightRadius: 18, marginTop: -18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 36 },
+  onlineCard: { backgroundColor: colors.body, flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 19, overflow: "hidden" },
   onlineTitle: { color: "#fff", fontSize: 19 },
   onlineSub: { color: "rgba(255,255,255,0.88)", fontSize: 13, marginTop: 2 },
   statGrid: { flexDirection: "row", gap: 10, marginVertical: 16 },
@@ -488,7 +476,7 @@ const styles = StyleSheet.create({
   earnHint: { fontSize: 12.5, color: colors.muted, marginTop: 2 },
   personName: { fontSize: 16, color: colors.ink },
   personSub: { fontSize: 13, color: colors.muted, marginTop: 1 },
-  trackSheet: { backgroundColor: colors.scrollBg, borderTopLeftRadius: 18, borderTopRightRadius: 18, marginTop: -18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 20 },
+  trackSheet: { backgroundColor: colors.scrollBg, borderTopLeftRadius: 18, borderTopRightRadius: 18, marginTop: -18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 36 },
   trackEta: { fontSize: 29, lineHeight: 32, color: colors.navy, letterSpacing: -0.3 },
   trackSub: { fontSize: 13, color: colors.muted, marginTop: 2 },
   trackPct: { fontSize: 17, color: colors.ink },
@@ -515,7 +503,7 @@ const styles = StyleSheet.create({
   completeSub: { fontSize: 14, lineHeight: 20, color: colors.muted, marginTop: 6, textAlign: "center" },
   rateLabel: { fontSize: 15, color: colors.ink, marginTop: 22, marginBottom: 4, textAlign: "center" },
   rateHint: { fontSize: 13, color: colors.muted2, marginTop: 6, textAlign: "center" },
-  earnHero: { borderRadius: 22, padding: 22, overflow: "hidden" },
+  earnHero: { backgroundColor: colors.greenDark, borderRadius: 22, padding: 22, overflow: "hidden" },
   earnHeroLabel: { color: "#C9F2D8", fontSize: 13.5 },
   earnHeroAmount: { color: "#fff", fontSize: 38, lineHeight: 42, marginTop: 4 },
   earnHeroSub: { color: "rgba(255,255,255,0.9)", fontSize: 13.5, marginTop: 4 },

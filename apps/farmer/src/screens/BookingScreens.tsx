@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, VEHICLES, colors, estimateFare, formatRupees, placeDistanceKm, recommendVehicle, weightLabel,
   type GoodsType, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
-import { AppHead, BillRow, Card, Chip, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
+import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
 
 const GOODS_ICON: Record<GoodsType, IconName> = {
@@ -19,7 +18,7 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
   const pick = (serviceType: BookingDraft["serviceType"]) => { setDraft({ ...draft, serviceType }); go("route"); };
   return (
     <View style={{ flex: 1, backgroundColor: colors.homeBg }}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <View style={styles.promo}>
           <Text style={[styles.promoTitle, f(800)]}>
             {tr("promoTitleA")}<Text style={styles.promoItalic}>{tr("promoTitleB")}</Text>{tr("promoTitleC")}
@@ -51,12 +50,7 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
             </Pressable>
           </View>
           <Pressable onPress={() => go("wallet")} style={styles.rewards}>
-            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-              <Defs><LinearGradient id="rw" x1="0" y1="0" x2="1" y2="0.3">
-                <Stop offset="0" stopColor={colors.rewardsFrom}/><Stop offset="1" stopColor={colors.rewardsTo}/>
-              </LinearGradient></Defs>
-              <Rect x="0" y="0" width="100%" height="100%" fill="url(#rw)"/>
-            </Svg>
+            <GradientFill from={colors.rewardsFrom} to={colors.rewardsTo} />
             <View style={styles.coin}><Text style={[styles.coinText, f(800)]}>X</Text></View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.rewardsTitle, f(800)]}>{tr("rewardsTitle")}</Text>
@@ -109,7 +103,7 @@ export function PlacePicker({ visible, kind, draft, setDraft, onClose }:
         <Pressable style={styles.pickerSheet} onPress={() => {}}>
           <View style={styles.grip} />
           <Text style={[styles.pickerTitle, f(800)]}>{kind === "pickup" ? tr("selectPickup") : tr("selectDrop")}</Text>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
             {DEMO_PLACES.map(p => {
               const isOther = p.id === other.id;
               const isSel = p.id === selected.id;
@@ -168,8 +162,8 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
   );
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <AppHead onBack={back} />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 18 }}>
+      <AppHead title={draft.serviceType === "outstation" ? tr("outstation") : tr("withinDistrict")} onBack={back} step={0} steps={4} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={styles.routeCard}>
           {stopRow(draft.pickup, "pickup")}
           <View style={styles.rail} />
@@ -295,18 +289,13 @@ export function VehicleScreen({ draft, setDraft, go, back }: any) {
     <View style={{ flex: 1, backgroundColor: colors.homeBg }}>
       <AppHead title={tr("vehicleSelect")} sub={`${tr(`goods_${draft.goodsType}` as StringKey)} · ${weightLabel(lang, draft.weightKg)}`}
         onBack={back} step={2} steps={4} />
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={150} showVehicle={false} />
         <View style={styles.vehicleSheet}>
           <View style={styles.grip} />
           <Text style={[styles.vehSection, f(800)]}>{tr("recommended")}</Text>
           <Pressable onPress={() => pickVehicle(recVehicle.type, recVehicle.capacityKg)} style={styles.recCard}>
-            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-              <Defs><LinearGradient id="rec" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor="#E3EFFF"/><Stop offset="0.62" stopColor="#F7FAFF"/>
-              </LinearGradient></Defs>
-              <Rect x="0" y="0" width="100%" height="100%" fill="url(#rec)"/>
-            </Svg>
+            <GradientFill from="#E3EFFF" to="#F7FAFF" y2={0} />
             <Text style={[styles.dimLabel, f(800)]}>{recVehicle.dimensionsFt} ft</Text>
             <View style={styles.recArt}><VehicleArt type={recVehicle.type} width={149} /></View>
             <View style={styles.recRow}>
@@ -448,7 +437,7 @@ export function ReviewScreen({ draft, setDraft, go, back, onBook }: any) {
 }
 
 const styles = StyleSheet.create({
-  pad: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 20 },
+  pad: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 44 },
   footer: { backgroundColor: "#fff", paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16, shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 24, shadowOffset: { width: 0, height: -6 }, elevation: 8 },
   // Home
   promo: { backgroundColor: colors.promo, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 52, overflow: "hidden", position: "relative" },
@@ -460,13 +449,13 @@ const styles = StyleSheet.create({
   pickupCard: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: "#fff", borderRadius: 18, paddingHorizontal: 18, paddingVertical: 17, marginTop: -38, marginHorizontal: 16, shadowColor: "#101828", shadowOpacity: 0.12, shadowRadius: 28, shadowOffset: { width: 0, height: 10 }, elevation: 6, zIndex: 2 },
   pickupLabel: { fontSize: 15, color: colors.ink },
   pickupAddr: { fontSize: 13.5, color: colors.muted, marginTop: 2 },
-  homePad: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 20 },
+  homePad: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 44 },
   tiles: { flexDirection: "row", gap: 12 },
   tile: { flex: 1, backgroundColor: "#fff", borderRadius: 20, paddingHorizontal: 6, paddingTop: 16, paddingBottom: 15, alignItems: "center", shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   tileArt: { height: 64, justifyContent: "center" },
   tileTitle: { fontSize: 14.5, lineHeight: 19, color: colors.ink, textAlign: "center" },
   tileSub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 4, paddingHorizontal: 8, textAlign: "center" },
-  rewards: { flexDirection: "row", alignItems: "center", gap: 15, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 19, marginTop: 18, overflow: "hidden", shadowColor: "#2B1D8F", shadowOpacity: 0.28, shadowRadius: 26, shadowOffset: { width: 0, height: 12 }, elevation: 6 },
+  rewards: { backgroundColor: colors.rewardsTo, flexDirection: "row", alignItems: "center", gap: 15, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 19, marginTop: 18, overflow: "hidden", shadowColor: "#2B1D8F", shadowOpacity: 0.28, shadowRadius: 26, shadowOffset: { width: 0, height: 12 }, elevation: 6 },
   coin: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.amber, borderWidth: 3, borderColor: "#FFD166", alignItems: "center", justifyContent: "center" },
   coinText: { color: "#7A4A00", fontSize: 21 },
   rewardsTitle: { color: "#fff", fontSize: 17.5 },
@@ -530,9 +519,9 @@ const styles = StyleSheet.create({
   toggleTitle: { fontSize: 15, color: colors.ink },
   toggleSub: { fontSize: 12.5, color: colors.muted2, marginTop: 1 },
   // Vehicle
-  vehicleSheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: -20, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 18, shadowColor: "#101828", shadowOpacity: 0.09, shadowRadius: 28, shadowOffset: { width: 0, height: -8 }, elevation: 6 },
+  vehicleSheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: -20, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 36, shadowColor: "#101828", shadowOpacity: 0.09, shadowRadius: 28, shadowOffset: { width: 0, height: -8 }, elevation: 6 },
   vehSection: { fontSize: 15, color: colors.muted, marginHorizontal: 2, marginTop: 8, marginBottom: 14 },
-  recCard: { borderWidth: 2, borderColor: colors.primary, borderRadius: 20, padding: 18, marginBottom: 8, overflow: "hidden" },
+  recCard: { backgroundColor: "#EFF5FF", borderWidth: 2, borderColor: colors.primary, borderRadius: 20, padding: 18, marginBottom: 8, overflow: "hidden" },
   dimLabel: { position: "absolute", top: 8, alignSelf: "center", fontSize: 12, color: colors.primary, zIndex: 2 },
   recArt: { alignItems: "center", paddingTop: 16, paddingBottom: 8 },
   recRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 8 },
