@@ -1,0 +1,16 @@
+VahanaX - start here (Windows)
+
+1. Extract this zip. Open the extracted folder in a terminal
+   (the folder that directly contains package.json).
+2. Run:  npm install
+3. Run:  npm run farmer
+4. Install "Expo Go" on your phone (Play Store / App Store).
+   Keep phone and laptop on the same Wi-Fi.
+5. Scan the QR code shown in the terminal with Expo Go.
+   Demo login: any 10-digit number, then any 6-digit OTP.
+
+Driver app: open a second terminal in the same folder and run:
+   npm run driver
+
+If Windows asks about firewall access for Node.js, allow it on
+private networks, otherwise the phone cannot reach the laptop.

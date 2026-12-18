@@ -1,0 +1,19 @@
+{
+  "name": "vahanax",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VahanaX - farmer transport platform for Krishna District",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "farmer": "npm --workspace @vahanax/farmer run start",
+    "driver": "npm --workspace @vahanax/driver run start",
+    "test": "npm --workspace @vahanax/shared run test",
+    "typecheck": "npm --workspace @vahanax/shared run typecheck"
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.3.0 || >=26.0.0"
+  }
+}

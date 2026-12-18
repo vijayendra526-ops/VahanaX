@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "VahanaX Driver",
+    "slug": "vahanax-driver",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "vahanax-driver",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#0B2A5B"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0B2A5B"
+      }
+    },
+    "platforms": [
+      "ios",
+      "android"
+    ]
+  }
+}
