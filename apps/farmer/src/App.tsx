@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DEMO_PLACES, colors, recommendVehicle, type Booking, type Language, type StringKey } from "@vahanax/shared";
-import { LangContext, useT } from "./components/ui";
+import { Icon, LangContext, useT, type IconName } from "./components/ui";
 import { LoginScreen, OtpScreen, SplashScreen } from "./screens/AuthScreens";
 import { HomeScreen, LoadScreen, ReviewScreen, RouteScreen, VehicleScreen } from "./screens/BookingScreens";
 import { AccountScreen, BookingsScreen, FindingDriverScreen, PaymentsScreen, TrackingScreen, WalletScreen } from "./screens/TripScreens";
@@ -15,10 +15,10 @@ const initialDraft: BookingDraft = {
   goodsType: "paddy", weightKg: 1000, vehicleType: recommendVehicle(1000),
   loadingHelp: false, paymentMethod: "cash",
 };
-const TABS: { key: FarmerScreen; icon: string; label: StringKey }[] = [
-  { key:"home", icon:"⌂", label:"home" }, { key:"bookings", icon:"▤", label:"bookings" },
-  { key:"wallet", icon:"◎", label:"wallet" }, { key:"payments", icon:"▭", label:"payments" },
-  { key:"account", icon:"◉", label:"account" },
+const TABS: { key: FarmerScreen; icon: IconName; label: StringKey }[] = [
+  { key:"home", icon:"home", label:"home" }, { key:"bookings", icon:"bookings", label:"bookings" },
+  { key:"wallet", icon:"wallet", label:"wallet" }, { key:"payments", icon:"payments", label:"payments" },
+  { key:"account", icon:"account", label:"account" },
 ];
 
 export default function App() {
@@ -68,7 +68,7 @@ function FarmerApp() {
         <View style={styles.tabBar}>
           {TABS.map(tab => (
             <Pressable key={tab.key} style={styles.tab} onPress={() => go(tab.key)}>
-              <Text style={[styles.tabIcon, screen===tab.key && styles.tabOn]}>{tab.icon}</Text>
+              <View style={[styles.tabIconWrap, screen===tab.key && styles.tabIconOn]}><Icon name={tab.icon} size={21} color={screen===tab.key?colors.primary:colors.faint} /></View>
               <Text style={[styles.tabLabel, screen===tab.key && styles.tabOn]}>{tr(tab.label)}</Text>
             </Pressable>
           ))}
@@ -79,6 +79,6 @@ function FarmerApp() {
 }
 const styles = StyleSheet.create({
   root:{flex:1,backgroundColor:colors.background},
-  tabBar:{flexDirection:"row",backgroundColor:"#fff",borderTopWidth:1,borderTopColor:colors.border,paddingTop:8,paddingBottom:10},
-  tab:{flex:1,alignItems:"center",gap:2}, tabIcon:{fontSize:22,color:colors.muted}, tabLabel:{fontSize:12,color:colors.muted}, tabOn:{color:colors.primary,fontWeight:"700"},
+  tabBar:{flexDirection:"row",backgroundColor:"#fff",paddingTop:8,paddingBottom:10,shadowColor:"#0A2A6B",shadowOpacity:0.10,shadowRadius:14,shadowOffset:{width:0,height:-4},elevation:8},
+  tab:{flex:1,alignItems:"center",gap:2}, tabIconWrap:{paddingTop:5,borderTopWidth:3,borderTopColor:"transparent",paddingHorizontal:10}, tabIconOn:{borderTopColor:colors.primary}, tabLabel:{fontSize:11,color:colors.faint}, tabOn:{color:colors.primary,fontWeight:"700"},
 });

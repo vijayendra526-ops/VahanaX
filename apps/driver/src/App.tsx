@@ -3,13 +3,13 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-nat
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, formatRupees, radius, spacing, type Booking, type BookingStatus, type Language, type StringKey } from "@vahanax/shared";
-import { Card, LangContext, LanguageToggle, Logo, PrimaryButton, ScreenTitle, VehicleGlyph, useT } from "./components/ui";
+import { Card, Icon, LangContext, LanguageToggle, Logo, MockMap, PrimaryButton, ScreenTitle, VehicleArt, VehicleGlyph, useT, type IconName } from "./components/ui";
 import { LoginScreen, OtpScreen, SplashScreen } from "./screens/AuthScreens";
 import { mockApi } from "./services/mockApi";
 
 type Screen = "splash"|"login"|"otp"|"home"|"trip"|"earnings"|"account";
-const TABS: { key: Screen; icon: string; label: StringKey }[] = [
-  { key:"home", icon:"⌂", label:"home" }, { key:"earnings", icon:"₹", label:"earnings" }, { key:"account", icon:"◉", label:"account" },
+const TABS: { key: Screen; icon: IconName; label: StringKey }[] = [
+  { key:"home", icon:"home", label:"home" }, { key:"earnings", icon:"rupee", label:"earnings" }, { key:"account", icon:"account", label:"account" },
 ];
 const NEXT: Partial<Record<BookingStatus,{label:StringKey;next:BookingStatus}>> = {
   accepted:{label:"reachedPickup",next:"arriving_pickup"},
@@ -61,10 +61,10 @@ function DriverApp() {
             </View>
           </Card>
           <Card><View style={styles.row}><VehicleGlyph type="pickup"/>
-            <View><Text style={styles.bold}>{tr("vehicle_pickup")} · AP 39 TX 4821</Text><Text style={styles.muted}>★ 4.8</Text></View></View></Card>
+            <View><Text style={styles.bold}>{tr("vehicle_pickup")} · AP 39 TX 4821</Text><View style={styles.nameRow}><Icon name="star" size={15} color={colors.amber} /><Text style={styles.muted}>4.8</Text></View></View></View></Card>
           {request && (
             <Card style={styles.requestCard}>
-              <Text style={styles.requestTitle}>🔔 {tr("newRequest")}</Text>
+              <View style={styles.nameRow}><Icon name="bell" size={20} color={colors.orange} /><Text style={styles.requestTitle}>{tr("newRequest")}</Text></View>
               <Text style={styles.bold}>{request.pickup.name} → {request.drop.name}</Text>
               <Text style={styles.muted}>{tr(`goods_${request.goodsType}` as StringKey)} · {request.weightKg} {tr("kg")} · {request.fare.distanceKm} {tr("km")}</Text>
               <Text style={styles.earn}>{tr("youEarn")}: {formatRupees(request.fare.total)}</Text>
@@ -80,8 +80,7 @@ function DriverApp() {
       {screen==="trip" && trip && (
         <ScrollView style={styles.page} contentContainerStyle={styles.content}>
           <ScreenTitle title={tr("liveTracking")} onBack={()=>go("home")} />
-          <View style={styles.map}><Text style={styles.mapLabel}>{trip.pickup.area} → {trip.drop.area}</Text>
-            <Text style={styles.mapTruck}>🚚</Text></View>
+          <MockMap pickupLabel={trip.pickup.area} dropLabel={trip.drop.area} progress={0.45} height={205} vehicleType={trip.vehicleType} />
           <Card>
             <Text style={styles.bold}>{tr("pickup")}: {trip.pickup.name}</Text>
             <Text style={styles.bold}>{tr("drop")}: {trip.drop.name}</Text>
@@ -89,15 +88,16 @@ function DriverApp() {
             <Text style={[styles.bold,{color:colors.primary,marginTop:8}]}>{tr(`status_${trip.status}` as StringKey)}</Text>
           </Card>
           {NEXT[trip.status] ? <PrimaryButton label={tr(NEXT[trip.status]!.label)} onPress={advance} />
-            : <Card><Text style={styles.bold}>✓ {tr("tripCompleted")}</Text></Card>}
+            : <Card style={styles.nameRow}><Icon name="check" size={22} color={colors.green} /><Text style={styles.bold}>{tr("tripCompleted")}</Text></Card>}
         </ScrollView>
       )}
       {screen==="earnings" && (
         <View style={[styles.page,styles.content]}>
           <ScreenTitle title={tr("earnings")} />
-          <Card style={{backgroundColor:colors.navy}}><Text style={{color:"#C7D8F5"}}>{tr("todayEarnings")}</Text>
+          <Card style={{backgroundColor:"#0E7A3E"}}><Text style={{color:"#C9F2D8"}}>{tr("todayEarnings")}</Text>
             <Text style={{color:"#fff",fontSize:34,fontWeight:"800"}}>{formatRupees(earnings.today)}</Text>
-            <Text style={{color:"#C7D8F5"}}>{tr("tripsToday")}: {earnings.tripsToday}</Text></Card>
+            <Text style={{color:"#C9F2D8"}}>{tr("tripsToday")}: {earnings.tripsToday}</Text></Card>
+          <Card><View style={styles.chart}>{[38,55,44,70,58,86,64].map((h,i)=>(<View key={i} style={[styles.bar,{height:h},i===5&&{backgroundColor:colors.primary}]} />))}</View></Card>
           <Card><Text style={styles.muted}>{tr("weekEarnings")}</Text><Text style={styles.bold}>{formatRupees(earnings.week)}</Text></Card>
         </View>
       )}
@@ -106,14 +106,14 @@ function DriverApp() {
           <ScreenTitle title={tr("account")} />
           <Card><View style={styles.row}><Logo size={52}/><View><Text style={styles.bold}>{tr("profile")}</Text><Text style={styles.muted}>+91 {phone}</Text></View></View></Card>
           <Card><View style={styles.rowBetween}><Text style={styles.bold}>{tr("language")}</Text><LanguageToggle /></View></Card>
-          <Card><Text style={styles.bold}>🚚 {tr("myVehicles")}</Text><Text style={styles.muted}>{tr("vehicle_pickup")} · AP 39 TX 4821</Text></Card>
+          <Card><View style={styles.nameRow}><VehicleArt type="pickup" width={52} /><Text style={styles.bold}>{tr("myVehicles")}</Text></View><Text style={styles.muted}>{tr("vehicle_pickup")} · AP 39 TX 4821</Text></Card>
           <Pressable onPress={()=>go("splash")}><Text style={{color:colors.red,fontWeight:"700",textAlign:"center"}}>{tr("logout")}</Text></Pressable>
         </View>
       )}
       {["home","earnings","account"].includes(screen) && (
         <View style={styles.tabBar}>{TABS.map(tab=>(
           <Pressable key={tab.key} style={styles.tab} onPress={()=>go(tab.key)}>
-            <Text style={[styles.tabIcon,screen===tab.key&&styles.tabOn]}>{tab.icon}</Text>
+            <View style={[styles.tabIconWrap,screen===tab.key&&styles.tabIconOn]}><Icon name={tab.icon} size={21} color={screen===tab.key?colors.primary:colors.faint} /></View>
             <Text style={[styles.tabLabel,screen===tab.key&&styles.tabOn]}>{tr(tab.label)}</Text>
           </Pressable>))}
         </View>
@@ -129,8 +129,9 @@ const styles=StyleSheet.create({
   onlineCard:{borderColor:colors.green,backgroundColor:"#F0FDF4"}, requestCard:{borderColor:colors.orange,borderWidth:2,gap:6},
   requestTitle:{fontWeight:"800",color:colors.orange,fontSize:17}, earn:{fontWeight:"800",fontSize:20,color:colors.ink},
   actionBtn:{flex:1,borderRadius:radius.md,paddingVertical:14,alignItems:"center"}, actionText:{color:"#fff",fontWeight:"700"},
-  map:{height:260,backgroundColor:"#DCEBDD",borderRadius:radius.lg,borderWidth:1,borderColor:colors.border,alignItems:"center",justifyContent:"center"},
-  mapTruck:{fontSize:52}, mapLabel:{position:"absolute",left:14,top:12,backgroundColor:"#fff",borderRadius:radius.pill,paddingHorizontal:12,paddingVertical:6,fontWeight:"700",color:colors.ink,overflow:"hidden"},
-  tabBar:{flexDirection:"row",backgroundColor:"#fff",borderTopWidth:1,borderTopColor:colors.border,paddingTop:8,paddingBottom:10},
-  tab:{flex:1,alignItems:"center",gap:2}, tabIcon:{fontSize:22,color:colors.muted}, tabLabel:{fontSize:12,color:colors.muted}, tabOn:{color:colors.primary,fontWeight:"700"},
+  nameRow:{flexDirection:"row",alignItems:"center",gap:7},
+  chart:{flexDirection:"row",alignItems:"flex-end",gap:12,height:96,paddingHorizontal:6},
+  bar:{flex:1,borderRadius:6,backgroundColor:colors.sky},
+  tabBar:{flexDirection:"row",backgroundColor:"#fff",paddingTop:8,paddingBottom:10,shadowColor:"#0A2A6B",shadowOpacity:0.10,shadowRadius:14,shadowOffset:{width:0,height:-4},elevation:8},
+  tab:{flex:1,alignItems:"center",gap:2}, tabIconWrap:{paddingTop:5,borderTopWidth:3,borderTopColor:"transparent",paddingHorizontal:10}, tabIconOn:{borderTopColor:colors.primary}, tabLabel:{fontSize:11,color:colors.faint}, tabOn:{color:colors.primary,fontWeight:"700"},
 });
