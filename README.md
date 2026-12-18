@@ -34,6 +34,9 @@ npm test           # pricing unit tests
 ```
 
 No API keys are needed yet: both apps run on a mock service layer.
+Backend scaffolding is ready (Supabase client + service layer in
+`packages/shared/src/backend/`); adding keys to `apps/*/.env` switches to
+real mode with no screen changes. See `SETUP-SUNDAY.md`.
 Demo login: any valid-looking 10-digit number, then any 6-digit OTP (hint: 123456).
 After `git pull`, run `npm install` again — font packages were added
 (`expo-font`, Manrope, Noto Sans Telugu).
@@ -59,7 +62,7 @@ Pickup ₹300 + ₹28/km · Medium truck ₹625 + ₹35/km · Large truck ₹999
 
 ## Next steps (need Vijay's accounts/keys)
 
-1. Create a Supabase project and run the migration (see `backend/README.md`).
+1. Create a Supabase project and run the migration (see `SETUP-SUNDAY.md`).
 2. Pick an OTP/SMS provider and enable Supabase Phone auth.
 3. Get a Google Maps API key for places + live map.
 4. Decide the commission model with Sripavan, then set it in `rate_config`.

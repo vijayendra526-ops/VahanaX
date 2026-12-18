@@ -1,0 +1,338 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DEMO_PLACES } from "../catalog";
+import { DEFAULT_RATE_CONFIG, estimateFare } from "../pricing";
+import { placeDistanceKm } from "../catalog";
+import type {
+  Booking, BookingStatus, GoodsType, Place, ServiceType, VehicleType, WhenType,
+} from "../types";
+import { getBackendConfig, type BackendMode } from "./config";
+import { getSupabaseClient, type SessionStorage } from "./supabaseClient";
+
+/**
+ * Service layer abstraction used by both apps' screens.
+ *
+ * - Mock mode (default, no env keys): identical behaviour to the approved
+ *   demo — any 6-digit OTP, in-memory bookings, demo driver request.
+ * - Supabase mode (EXPO_PUBLIC_SUPABASE_URL + ANON key set): real phone OTP,
+ *   bookings table, realtime subscriptions, driver online/location.
+ *
+ * Screens only ever call this interface, so switching modes needs no UI work.
+ * TODO(Sunday): after first real login, confirm profiles/drivers rows are
+ * created (verifyOtp upserts them) and test one farmer booking end to end.
+ */
+export type AppRole = "farmer" | "driver";
+
+export interface CreateBookingInput {
+  serviceType: ServiceType;
+  pickup: Place;
+  drop: Place;
+  goodsType: GoodsType;
+  weightKg: number;
+  vehicleType: VehicleType;
+  loadingHelp: boolean;
+  paymentMethod: "cash" | "upi";
+  when: WhenType;
+}
+
+export interface AuthResult { ok: true; userId: string; farmerId: string; driverId: string }
+export type Unsubscribe = () => void;
+
+export interface VahanaXServices {
+  readonly mode: BackendMode;
+  // Auth
+  sendOtp(phone: string): Promise<{ ok: true }>;
+  verifyOtp(phone: string, otp: string): Promise<AuthResult>;
+  signOut(): Promise<void>;
+  // Places (demo list until Google Places is wired)
+  searchPlaces(query: string): Promise<Place[]>;
+  // Farmer bookings
+  createBooking(input: CreateBookingInput): Promise<Booking>;
+  listBookings(): Promise<Booking[]>;
+  cancelBooking(id: string): Promise<{ ok: true }>;
+  updateBookingStatus(id: string, status: BookingStatus): Promise<{ ok: true; status: BookingStatus }>;
+  subscribeBooking(id: string, onChange: (b: Booking) => void): Unsubscribe;
+  // Driver
+  setOnline(isOnline: boolean): Promise<{ ok: true; isOnline: boolean }>;
+  incomingRequest(): Promise<Booking | null>;
+  subscribeIncomingRequests(onRequest: (b: Booking) => void): Unsubscribe;
+  respondToRequest(id: string, accept: boolean): Promise<{ ok: true; accept: boolean }>;
+  updateTripStatus(id: string, status: BookingStatus): Promise<{ ok: true; status: BookingStatus }>;
+  updateDriverLocation(latitude: number, longitude: number, heading?: number): Promise<{ ok: true }>;
+  earnings(): Promise<{ today: number; week: number; tripsToday: number }>;
+}
+
+const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+/** Accept 10-digit Indian numbers from the UI; Supabase wants E.164. */
+export const toE164India = (phone: string): string => {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) return `+${digits}`;
+  return phone.startsWith("+") ? phone : `+${digits}`;
+};
+
+// ---------------------------------------------------------------- mock ----
+export function createMockServices(role: AppRole): VahanaXServices {
+  let bookings: Booking[] = [];
+  const demoRequest = (): Booking => {
+    const pickup = DEMO_PLACES[0], drop = DEMO_PLACES[1];
+    return {
+      id: "VX1001", farmerId: "demo-farmer", serviceType: "within_district",
+      pickup, drop, goodsType: "paddy", weightKg: 1000, vehicleType: "mini_truck",
+      fare: estimateFare("mini_truck", placeDistanceKm(pickup, drop), { loadingHelp: true }),
+      status: "requested", paymentMethod: "upi", loadingHelp: true, when: "now",
+      createdAt: new Date().toISOString(),
+    };
+  };
+  const setStatus = (id: string, status: BookingStatus) => {
+    bookings = bookings.map(b => (b.id === id ? { ...b, status } : b));
+  };
+  return {
+    mode: "mock",
+    async sendOtp() { await delay(400); return { ok: true }; },
+    async verifyOtp() {
+      await delay(400);
+      const id = role === "farmer" ? "demo-farmer" : "demo-driver";
+      return { ok: true, userId: id, farmerId: "demo-farmer", driverId: "demo-driver" };
+    },
+    async signOut() { /* mock: nothing to clear */ },
+    async searchPlaces(query) {
+      await delay(150);
+      const q = query.trim().toLowerCase();
+      return q ? DEMO_PLACES.filter(p => p.name.toLowerCase().includes(q)) : DEMO_PLACES;
+    },
+    async createBooking(input) {
+      await delay(300);
+      const distanceKm = placeDistanceKm(input.pickup, input.drop);
+      const booking: Booking = {
+        id: "VX" + Date.now().toString().slice(-8), farmerId: "demo-farmer", ...input,
+        fare: estimateFare(input.vehicleType, distanceKm, {
+          loadingHelp: input.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount,
+        }),
+        status: "requested", createdAt: new Date().toISOString(),
+      };
+      bookings = [booking, ...bookings];
+      return booking;
+    },
+    async listBookings() { await delay(200); return bookings; },
+    async cancelBooking(id) { setStatus(id, "cancelled"); return { ok: true }; },
+    async updateBookingStatus(id, status) { setStatus(id, status); return { ok: true, status }; },
+    subscribeBooking() { return () => undefined; }, // mock timers in screens drive the demo
+    async setOnline(isOnline) { await delay(200); return { ok: true, isOnline }; },
+    async incomingRequest() { await delay(300); return demoRequest(); },
+    subscribeIncomingRequests() { return () => undefined; },
+    async respondToRequest(_id, accept) { await delay(300); return { ok: true, accept }; },
+    async updateTripStatus(id, status) { await delay(200); setStatus(id, status); return { ok: true, status }; },
+    async updateDriverLocation() { return { ok: true }; },
+    async earnings() { await delay(200); return { today: 2840, week: 13260, tripsToday: 6 }; },
+  };
+}
+
+// ------------------------------------------------------------ supabase ----
+type Row = Record<string, any>;
+
+const rowToPlace = (prefix: "pickup" | "drop", r: Row): Place => ({
+  id: r[`${prefix}_place_id`] ?? r[`${prefix}_name`],
+  name: r[`${prefix}_name`],
+  noteEn: "", noteTe: "", x: 0, y: 0,
+  latitude: r[`${prefix}_lat`], longitude: r[`${prefix}_lng`],
+});
+
+export function bookingRowToBooking(r: Row): Booking {
+  return {
+    id: r.id,
+    farmerId: r.farmer_id,
+    driverId: r.driver_id ?? undefined,
+    serviceType: r.service_type,
+    pickup: rowToPlace("pickup", r),
+    drop: rowToPlace("drop", r),
+    goodsType: r.goods_type,
+    weightKg: r.weight_kg,
+    vehicleType: r.vehicle_type,
+    fare: {
+      baseFare: r.base_fare, distanceFare: r.distance_fare,
+      loadingHelpFee: r.loading_help_fee, discount: r.discount,
+      total: r.total_fare, distanceKm: Number(r.distance_km),
+    },
+    status: r.status,
+    paymentMethod: r.payment_method,
+    loadingHelp: Boolean(r.loading_help),
+    when: r.when_type ?? "now",
+    createdAt: r.created_at,
+  };
+}
+
+export function createSupabaseServices(client: SupabaseClient, role: AppRole): VahanaXServices {
+  const requireUserId = async (): Promise<string> => {
+    const { data, error } = await client.auth.getUser();
+    if (error || !data.user) throw new Error("Not signed in. Please log in again.");
+    return data.user.id;
+  };
+  const throwIf = (error: { message: string } | null) => {
+    if (error) throw new Error(error.message);
+  };
+
+  const services: VahanaXServices = {
+    mode: "supabase",
+    async sendOtp(phone) {
+      const { error } = await client.auth.signInWithOtp({ phone: toE164India(phone) });
+      throwIf(error);
+      return { ok: true };
+    },
+    async verifyOtp(phone, otp) {
+      const e164 = toE164India(phone);
+      const { data, error } = await client.auth.verifyOtp({ phone: e164, token: otp, type: "sms" });
+      throwIf(error);
+      const userId = data.user?.id;
+      if (!userId) throw new Error("OTP verified but no user returned.");
+      // First-login profile bootstrap (RLS: own row only).
+      const { error: profileError } = await client.from("profiles")
+        .upsert({ id: userId, role, phone: e164 }, { onConflict: "id" });
+      throwIf(profileError);
+      if (role === "driver") {
+        const { error: driverError } = await client.from("drivers")
+          .upsert({ id: userId }, { onConflict: "id" });
+        throwIf(driverError);
+      }
+      return { ok: true, userId, farmerId: userId, driverId: userId };
+    },
+    async signOut() { await client.auth.signOut(); },
+    async searchPlaces(query) {
+      // TODO(Sunday+): Google Places autocomplete with EXPO_PUBLIC_GOOGLE_MAPS_API_KEY.
+      const q = query.trim().toLowerCase();
+      return q ? DEMO_PLACES.filter(p => p.name.toLowerCase().includes(q)) : DEMO_PLACES;
+    },
+    async createBooking(input) {
+      const farmerId = await requireUserId();
+      const distanceKm = placeDistanceKm(input.pickup, input.drop);
+      const fare = estimateFare(input.vehicleType, distanceKm, {
+        loadingHelp: input.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount,
+      });
+      const { data, error } = await client.from("bookings").insert({
+        farmer_id: farmerId,
+        service_type: input.serviceType,
+        pickup_place_id: input.pickup.id, pickup_name: input.pickup.name,
+        pickup_lat: input.pickup.latitude, pickup_lng: input.pickup.longitude,
+        drop_place_id: input.drop.id, drop_name: input.drop.name,
+        drop_lat: input.drop.latitude, drop_lng: input.drop.longitude,
+        goods_type: input.goodsType, weight_kg: input.weightKg,
+        vehicle_type: input.vehicleType, distance_km: distanceKm,
+        base_fare: fare.baseFare, distance_fare: fare.distanceFare,
+        loading_help_fee: fare.loadingHelpFee, discount: fare.discount,
+        total_fare: fare.total, payment_method: input.paymentMethod,
+        loading_help: input.loadingHelp, when_type: input.when,
+        status: "requested",
+      }).select().single();
+      throwIf(error);
+      return bookingRowToBooking(data as Row);
+    },
+    async listBookings() {
+      // RLS limits rows to bookings where the user is farmer or driver.
+      const { data, error } = await client.from("bookings")
+        .select("*").order("created_at", { ascending: false }).limit(50);
+      throwIf(error);
+      return (data as Row[]).map(bookingRowToBooking);
+    },
+    async cancelBooking(id) {
+      const { error } = await client.from("bookings")
+        .update({ status: "cancelled" }).eq("id", id);
+      throwIf(error);
+      return { ok: true };
+    },
+    async updateBookingStatus(id, status) {
+      const { error } = await client.from("bookings").update({ status }).eq("id", id);
+      throwIf(error);
+      return { ok: true, status };
+    },
+    subscribeBooking(id, onChange) {
+      const channel = client.channel(`booking:${id}`)
+        .on("postgres_changes",
+          { event: "UPDATE", schema: "public", table: "bookings", filter: `id=eq.${id}` },
+          payload => onChange(bookingRowToBooking(payload.new as Row)))
+        .subscribe();
+      return () => { void client.removeChannel(channel); };
+    },
+    async setOnline(isOnline) {
+      const driverId = await requireUserId();
+      const { error } = await client.from("drivers")
+        .upsert({ id: driverId, is_online: isOnline }, { onConflict: "id" });
+      throwIf(error);
+      return { ok: true, isOnline };
+    },
+    async incomingRequest() {
+      // Oldest unassigned request RLS lets this driver see (see SQL policy).
+      const { data, error } = await client.from("bookings").select("*")
+        .eq("status", "requested").is("driver_id", null)
+        .order("created_at", { ascending: true }).limit(1).maybeSingle();
+      throwIf(error);
+      return data ? bookingRowToBooking(data as Row) : null;
+    },
+    subscribeIncomingRequests(onRequest) {
+      const channel = client.channel("incoming-requests")
+        .on("postgres_changes",
+          { event: "INSERT", schema: "public", table: "bookings", filter: "status=eq.requested" },
+          payload => onRequest(bookingRowToBooking(payload.new as Row)))
+        .subscribe();
+      return () => { void client.removeChannel(channel); };
+    },
+    async respondToRequest(id, accept) {
+      const driverId = await requireUserId();
+      if (!accept) {
+        const { error } = await client.from("booking_rejections")
+          .upsert({ booking_id: id, driver_id: driverId }, { onConflict: "booking_id,driver_id" });
+        throwIf(error);
+        return { ok: true, accept };
+      }
+      // Race-safe accept: only succeeds while still unassigned.
+      const { data, error } = await client.from("bookings")
+        .update({ driver_id: driverId, status: "accepted" })
+        .eq("id", id).is("driver_id", null).eq("status", "requested")
+        .select().maybeSingle();
+      throwIf(error);
+      if (!data) throw new Error("This request was already taken by another driver.");
+      return { ok: true, accept };
+    },
+    async updateTripStatus(id, status) {
+      return services.updateBookingStatus(id, status);
+    },
+    async updateDriverLocation(latitude, longitude, heading) {
+      const driverId = await requireUserId();
+      const { error } = await client.from("driver_locations").upsert(
+        { driver_id: driverId, latitude, longitude, heading: heading ?? null, updated_at: new Date().toISOString() },
+        { onConflict: "driver_id" });
+      throwIf(error);
+      return { ok: true };
+    },
+    async earnings() {
+      const driverId = await requireUserId();
+      const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+      const startOfWeek = new Date(startOfToday); startOfWeek.setDate(startOfWeek.getDate() - 6);
+      const { data, error } = await client.from("bookings")
+        .select("total_fare, created_at")
+        .eq("driver_id", driverId).eq("status", "delivered")
+        .gte("created_at", startOfWeek.toISOString());
+      throwIf(error);
+      // Gross fares: commission_percent is still NULL (open decision).
+      let today = 0, week = 0, tripsToday = 0;
+      for (const r of data as Row[]) {
+        week += r.total_fare;
+        if (new Date(r.created_at) >= startOfToday) { today += r.total_fare; tripsToday += 1; }
+      }
+      return { today, week, tripsToday };
+    },
+  };
+  return services;
+}
+
+/**
+ * Pick mock or Supabase based on env. Safe to call at module load in the
+ * apps: with no keys it returns mock services and never touches the network.
+ */
+export function getServices(role: AppRole, storage?: SessionStorage): VahanaXServices {
+  const { mode } = getBackendConfig();
+  if (mode === "supabase") {
+    const client = getSupabaseClient(storage);
+    if (client) return createSupabaseServices(client, role);
+  }
+  return createMockServices(role);
+}

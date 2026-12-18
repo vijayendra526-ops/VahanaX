@@ -95,8 +95,14 @@ export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) 
   const submit = async () => {
     const digits = phone.replace(/\D/g, "");
     if (!/^[6-9]\d{9}$/.test(digits)) { setError(tr("invalidPhone")); return; }
-    await mockApi.sendOtp(digits);
-    toast(`OTP: 123456`);
+    try {
+      await mockApi.sendOtp(digits);
+    } catch {
+      // Real (Supabase) mode only: SMS send failed. Mock mode never throws.
+      setError(tr("invalidPhone"));
+      return;
+    }
+    if (mockApi.mode === "mock") toast(`OTP: 123456`);
     onOtpSent(digits);
   };
   return (
@@ -156,7 +162,14 @@ export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVeri
   };
   const verify = async () => {
     if (digits.join("").length !== 6) { setError(tr("invalidOtp")); return; }
-    await mockApi.verifyOtp(phone, digits.join("")); onVerified();
+    try {
+      await mockApi.verifyOtp(phone, digits.join(""));
+    } catch {
+      // Real (Supabase) mode only: wrong/expired OTP. Mock mode never throws.
+      setError(tr("invalidOtp"));
+      return;
+    }
+    onVerified();
   };
   const pretty = phone.length === 10 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone;
   return (
