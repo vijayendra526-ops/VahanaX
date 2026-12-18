@@ -1,11 +1,11 @@
 import type { FareBreakdown, Place, RateConfig, VehicleType } from "./types";
-import { VEHICLES } from "./catalog";
 
 /** Approved starter rates (2026-12-18). Commission is intentionally null: still open. */
 export const DEFAULT_RATE_CONFIG: RateConfig = {
   commissionPercent: null,
-  loadingHelpFee: 200,
-  freeLoadingMins: 90,
+  loadingHelpFee: 300,
+  freeLoadingMins: 30,
+  launchDiscount: 100,
   vehicles: {
     tractor_trolley: { baseFare: 0, perKm: 0, perHour: 650 },
     goods_auto: { baseFare: 160, perKm: 18 },
@@ -23,20 +23,30 @@ export function haversineKm(a: Place, b: Place): number {
   return Math.round(R * 2 * Math.asin(Math.sqrt(h)) * 10) / 10;
 }
 
+/** Tractor hours in the prototype: max(1, ceil(distance / 14)). */
+export function tractorHours(distanceKm: number): number {
+  return Math.max(1, Math.ceil(distanceKm / 14));
+}
+
 export function estimateFare(vehicleType: VehicleType, distanceKm: number, opts: { loadingHelp?: boolean; discount?: number; hours?: number; config?: RateConfig } = {}): FareBreakdown {
   const config = opts.config ?? DEFAULT_RATE_CONFIG;
   const rate = config.vehicles[vehicleType];
-  const baseFare = rate.perHour ? rate.perHour * Math.max(1, opts.hours ?? 1) : rate.baseFare;
+  const hours = rate.perHour ? (opts.hours ?? tractorHours(distanceKm)) : undefined;
+  const baseFare = rate.perHour ? rate.perHour * Math.max(1, hours ?? 1) : rate.baseFare;
   const distanceFare = rate.perHour ? 0 : Math.round(rate.perKm * Math.max(0, distanceKm));
   const loadingHelpFee = opts.loadingHelp ? config.loadingHelpFee : 0;
   const discount = opts.discount ?? 0;
-  return { baseFare, distanceFare, loadingHelpFee, discount, distanceKm, total: Math.max(0, baseFare + distanceFare + loadingHelpFee - discount) };
+  return { baseFare, distanceFare, loadingHelpFee, discount, distanceKm, hours, total: Math.max(0, baseFare + distanceFare + loadingHelpFee - discount) };
 }
 
-/** Smallest vehicle that fits the load; tractor only when explicitly chosen or very heavy field work. */
-export function recommendVehicle(weightKg: number): VehicleType {
-  const road = VEHICLES.filter(v => v.type !== "tractor_trolley").sort((a,b) => a.capacityKg - b.capacityKg);
-  return (road.find(v => weightKg <= v.capacityKg) ?? road[road.length-1]).type;
+/** Recommendation logic exactly as in the prototype. */
+export function recommendVehicle(weightKg: number, distanceKm = 23): VehicleType {
+  if (weightKg <= 500) return "goods_auto";
+  if (weightKg <= 1000) return "mini_truck";
+  if (weightKg <= 1500) return "pickup";
+  if (weightKg <= 3000 && distanceKm <= 16) return "tractor_trolley";
+  if (weightKg <= 5000) return "medium_truck";
+  return "large_truck";
 }
 
 export function formatRupees(amount: number): string {

@@ -1,8 +1,9 @@
 # VahanaX
 
 Farmer transport platform for **Krishna District, Andhra Pradesh** — separate
-farmer and driver apps on one shared backend. UI follows the approved
-(2026-12-18) Porter-like clean professional design, in VahanaX branding.
+farmer and driver apps on one shared backend. UI is rebuilt screen-by-screen from the approved prototype's own spec
+(colors, Manrope/Noto Sans Telugu type, spacing, copy, defaults and flow),
+in VahanaX branding.
 
 ## Project structure
 
@@ -33,13 +34,15 @@ npm test           # pricing unit tests
 ```
 
 No API keys are needed yet: both apps run on a mock service layer.
-Demo login: any valid-looking 10-digit number, then any 6-digit OTP.
+Demo login: any valid-looking 10-digit number, then any 6-digit OTP (hint: 123456).
+After `git pull`, run `npm install` again — font packages were added
+(`expo-font`, Manrope, Noto Sans Telugu).
 
 ## What is real vs mock
 
 | Area | Status |
 |---|---|
-| Screens & flow (splash → login → OTP → booking → tracking) | ✅ Built, approved UI |
+| Screens & flow (splash → login → OTP → booking → tracking, driver registration/request/trip) | ✅ Rebuilt from approved prototype spec |
 | Telugu / English full switching | ✅ Built |
 | Pricing logic + approved rates | ✅ Built, unit-tested |
 | Vehicle recommendation by weight | ✅ Built |

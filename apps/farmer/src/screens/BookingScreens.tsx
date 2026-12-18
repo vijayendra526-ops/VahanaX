@@ -1,270 +1,581 @@
 import React, { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { DEMO_PLACES, GOODS_TYPES, VEHICLES, colors, estimateFare, formatRupees, haversineKm, radius, recommendVehicle, spacing,
-  type GoodsType, type StringKey, type VehicleType } from "@vahanax/shared";
-import { Card, Chip, Icon, MockMap, PrimaryButton, ScreenTitle, VehicleArt, VehicleGlyph, useT, type IconName } from "../components/ui";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, VEHICLES, colors, estimateFare, formatRupees, placeDistanceKm, recommendVehicle, weightLabel,
+  type GoodsType, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
+import { AppHead, BillRow, Card, Chip, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
 
-const GOODS_ICON: Record<string, IconName> = {
-  paddy: "leaf", vegetables: "basket", fruits: "fruit", coconut: "coconut",
-  fertilizer: "bag", seeds: "seeds", cotton: "cotton", turmeric: "spice", other: "box",
+const GOODS_ICON: Record<GoodsType, IconName> = {
+  paddy: "wheat", maize: "leaf", banana: "banana", coconut: "circle", chilli: "flame",
+  vegetables: "carrot", cotton: "cloud", turmeric: "sun", other: "package",
 };
+export const goodsIcon = (g: GoodsType) => GOODS_ICON[g];
 
+// ---------------- Home ----------------
 export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDraft: (d: BookingDraft) => void; go: (s: any) => void }) {
-  const tr = useT();
+  const tr = useT(); const f = useF();
+  const [picker, setPicker] = useState<null | "pickup">(null);
   const pick = (serviceType: BookingDraft["serviceType"]) => { setDraft({ ...draft, serviceType }); go("route"); };
   return (
-    <ScrollView style={styles.homePage} contentContainerStyle={styles.content}>
-      <View style={styles.promo}>
-        <View style={{flex:1}}>
-          <Text style={styles.promoTitle}>{tr("promoTitle")}</Text>
-          <Text style={styles.promoSub}>{tr("promoSub")}</Text>
-          <View style={styles.promoBtn}><Text style={{color:"#fff",fontWeight:"700"}}>{tr("knowMore")} →</Text></View>
+    <View style={{ flex: 1, backgroundColor: colors.homeBg }}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.promo}>
+          <Text style={[styles.promoTitle, f(800)]}>
+            {tr("promoTitleA")}<Text style={styles.promoItalic}>{tr("promoTitleB")}</Text>{tr("promoTitleC")}
+          </Text>
+          <Pressable style={styles.promoBtn} onPress={() => go("route")}>
+            <Text style={[styles.promoBtnText, f(800)]}>{tr("knowMore")}</Text>
+          </Pressable>
+          <View style={styles.promoArt}><VehicleArt type="medium_truck" width={190} /></View>
         </View>
-        <VehicleArt type="mini_truck" width={118} />
-      </View>
-      <Pressable onPress={() => go("route")} style={styles.pickupWrap}>
-        <Card style={styles.pickupCard}>
-          <View style={styles.pickupDot}><Icon name="pin" size={19} color="#fff" /></View>
-          <View style={{flex:1}}><Text style={styles.bold}>{tr("pickUpFrom")}</Text><Text style={styles.muted}>{draft.pickup.name}, {draft.pickup.area}</Text></View>
-          <Icon name="chevron" size={20} color={colors.muted} />
-        </Card>
-      </Pressable>
-      <Text style={styles.section}>{tr("chooseService")}</Text>
-      <View style={styles.tiles}>
-        <Pressable style={styles.tile} onPress={() => pick("within_district")}>
-          <VehicleArt type="pickup" width={92} />
-          <Text style={styles.tileTitle}>{tr("withinDistrict")}</Text><Text style={styles.tileSub}>{tr("withinDistrictSub")}</Text>
+        <Pressable onPress={() => setPicker("pickup")} style={styles.pickupCard}>
+          <Icon name="pin" size={30} color={colors.green} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.pickupLabel, f(800)]}>{tr("pickUpFrom")}</Text>
+            <Text style={[styles.pickupAddr, f(600)]} numberOfLines={1}>{draft.pickup.name}, {tr("krishnaDistrict")}</Text>
+          </View>
+          <Icon name="chevronDown" size={20} color={colors.body} />
         </Pressable>
-        <Pressable style={styles.tile} onPress={() => pick("outstation")}>
-          <View style={styles.tileArt}><Icon name="road" size={64} /></View>
-          <Text style={styles.tileTitle}>{tr("outstation")}</Text><Text style={styles.tileSub}>{tr("outstationSub")}</Text>
-        </Pressable>
-      </View>
-      <Pressable style={styles.tileWide} onPress={() => { setDraft({...draft, vehicleType:"tractor_trolley"}); go("route"); }}>
-        <VehicleArt type="tractor_trolley" width={92} />
-        <View style={{flex:1}}><Text style={styles.tileTitle}>{tr("vehicle_tractor_trolley")}</Text><Text style={styles.tileSub}>₹650{tr("perHour")}</Text></View>
-        <Icon name="chevron" size={20} color={colors.muted} />
-      </Pressable>
-      <Card style={styles.rewards}>
-        <Icon name="coin" size={48} />
-        <View style={{flex:1}}><Text style={styles.rewardsTitle}>{tr("rewardsTitle")}</Text><Text style={{color:"#E0E7FF"}}>{tr("rewardsSub")}</Text></View>
-      </Card>
-      <Text style={styles.section}>{tr("announcements")}</Text>
-      <Card style={styles.announce}>
-        <View style={styles.announceIcon}><Icon name="megaphone" size={24} color={colors.orange} /></View>
-        <View style={{flex:1}}><Text style={styles.bold}>{tr("announcementText")}</Text><Text style={styles.link}>{tr("viewAll")}</Text></View>
-      </Card>
-      <Pressable onPress={() => go("route")}>
-        <Card style={styles.announce}>
-          <View style={styles.announceIcon}><Icon name="repeat" size={24} color={colors.primary} /></View>
-          <View style={{flex:1}}><Text style={styles.bold}>{tr("bookAgain")}</Text><Text style={styles.muted}>{draft.pickup.name}</Text></View>
-        </Card>
-      </Pressable>
-    </ScrollView>
+        <View style={styles.homePad}>
+          <View style={styles.tiles}>
+            <Pressable style={styles.tile} onPress={() => pick("within_district")}>
+              <View style={styles.tileArt}><VehicleArt type="mini_truck" width={92} /></View>
+              <Text style={[styles.tileTitle, f(800)]}>{tr("withinDistrict")}</Text>
+              <Text style={[styles.tileSub, f(600)]}>{tr("withinDistrictSub")}</Text>
+            </Pressable>
+            <Pressable style={styles.tile} onPress={() => pick("outstation")}>
+              <View style={styles.tileArt}><VehicleArt type="large_truck" width={92} /></View>
+              <Text style={[styles.tileTitle, f(800)]}>{tr("outstation")}</Text>
+              <Text style={[styles.tileSub, f(600)]}>{tr("outstationSub")}</Text>
+            </Pressable>
+          </View>
+          <Pressable onPress={() => go("wallet")} style={styles.rewards}>
+            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+              <Defs><LinearGradient id="rw" x1="0" y1="0" x2="1" y2="0.3">
+                <Stop offset="0" stopColor={colors.rewardsFrom}/><Stop offset="1" stopColor={colors.rewardsTo}/>
+              </LinearGradient></Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill="url(#rw)"/>
+            </Svg>
+            <View style={styles.coin}><Text style={[styles.coinText, f(800)]}>X</Text></View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rewardsTitle, f(800)]}>{tr("rewardsTitle")}</Text>
+              <Text style={[styles.rewardsSub, f(600)]}>{tr("rewardsSub")}</Text>
+            </View>
+            <Text style={[styles.rewardsArrow, f(800)]}>→</Text>
+          </Pressable>
+          <Text style={[styles.announceLabel, f(800)]}>{tr("announcements")}</Text>
+          <View style={styles.announceCard}>
+            <View style={styles.megaBox}>
+              <Icon name="mega" size={23} color={colors.warningIcon} />
+              <View style={styles.megaBadge}><Text style={[styles.megaBadgeText, f(800)]}>2</Text></View>
+            </View>
+            <Text style={[styles.announceText, f(700)]}>{tr("announce1")}{"\n"}{tr("announce2")}</Text>
+            <Pressable style={styles.viewAllBtn} onPress={() => go("bookings")}>
+              <Text style={[styles.viewAllText, f(800)]}>{tr("viewAll")}</Text>
+            </Pressable>
+          </View>
+          <View style={styles.dotsRow}>
+            <View style={[styles.annDot, { backgroundColor: colors.muted }]} />
+            <View style={styles.annDot} />
+          </View>
+          <Text style={[styles.bookAgainLabel, f(800)]}>{tr("bookAgain")}</Text>
+          <View style={styles.bookAgainCard}>
+            <Icon name="wheat" size={24} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.bookAgainTitle, f(800)]}>{tr("bookAgainRoute")}</Text>
+              <Text style={[styles.bookAgainSub, f(600)]}>{tr("bookAgainSub")}</Text>
+            </View>
+            <Pressable style={styles.rebookBtn} onPress={() => go("route")}>
+              <Text style={[styles.rebookText, f(800)]}>{tr("rebook")}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
+      <PlacePicker visible={picker !== null} kind="pickup" draft={draft} setDraft={setDraft} onClose={() => setPicker(null)} />
+    </View>
   );
 }
 
+// ---------------- Place picker overlay ----------------
+export function PlacePicker({ visible, kind, draft, setDraft, onClose }:
+  { visible: boolean; kind: "pickup" | "drop"; draft: BookingDraft; setDraft: (d: BookingDraft) => void; onClose: () => void }) {
+  const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
+  const other = kind === "pickup" ? draft.drop : draft.pickup;
+  const selected = kind === "pickup" ? draft.pickup : draft.drop;
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.scrim} onPress={onClose}>
+        <Pressable style={styles.pickerSheet} onPress={() => {}}>
+          <View style={styles.grip} />
+          <Text style={[styles.pickerTitle, f(800)]}>{kind === "pickup" ? tr("selectPickup") : tr("selectDrop")}</Text>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {DEMO_PLACES.map(p => {
+              const isOther = p.id === other.id;
+              const isSel = p.id === selected.id;
+              return (
+                <Pressable key={p.id} style={[styles.placeRow, isSel && styles.placeRowSel]}
+                  onPress={() => {
+                    if (isOther) { toast(tr("samePlaceToast")); return; }
+                    setDraft(kind === "pickup" ? { ...draft, pickup: p } : { ...draft, drop: p });
+                    onClose();
+                  }}>
+                  <Icon name="pin" size={20} color={colors.legacyBlue} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.placeName, f(800)]}>{p.name}</Text>
+                    <Text style={[styles.placeNote, f(600)]}>{lang === "te" ? p.noteTe : p.noteEn}</Text>
+                  </View>
+                  <Text style={[styles.placeDist, f(800)]}>
+                    {isOther ? tr("samePlace") : `${placeDistanceKm(other, p)} ${tr("km")}`}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            <Text style={[styles.pickerHint, f(600)]}>{tr("pickerHint")}</Text>
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+// ---------------- Route ----------------
 export function RouteScreen({ draft, setDraft, go, back }: any) {
-  const tr = useT(); const [query, setQuery] = useState("");
-  const places = DEMO_PLACES.filter(p => (p.name+p.area).toLowerCase().includes(query.toLowerCase()));
+  const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
+  const [picker, setPicker] = useState<null | "pickup" | "drop">(null);
+  const addStop = () => {
+    const stop = DEMO_PLACES.find(p => p.id !== draft.pickup.id && p.id !== draft.drop.id && p.id !== draft.stop?.id) ?? DEMO_PLACES[2];
+    setDraft({ ...draft, stop });
+    toast(tr("addStopToast", { place: stop.name }));
+  };
+  const stopRow = (place: Place, kind: "pickup" | "drop" | "stop") => (
+    <View style={styles.stopRow}>
+      <View style={[styles.arrowCircle, { backgroundColor: kind === "pickup" ? colors.pickupGreen : kind === "drop" ? colors.red : "#F59E0B" }]}>
+        <Icon name={kind === "pickup" ? "arrowUp" : kind === "drop" ? "arrowDown" : "pin"} size={18} color="#fff" />
+      </View>
+      <Pressable style={[styles.stopBox, kind === "drop" && styles.stopBoxDrop]} onPress={() => kind !== "stop" && setPicker(kind)}>
+        <Text style={[styles.stopName, f(800)]} numberOfLines={1}>
+          {kind === "pickup" ? `${tr("farmerName")} · 98765 43210` : kind === "stop" ? `${tr("stop")} · ${place.name}` : place.name}
+        </Text>
+        <Text style={[styles.stopAddr, f(600)]} numberOfLines={1}>
+          {kind === "pickup" ? `${place.name}, ${tr("krishnaDistrict")}` : kind === "stop" ? (lang === "te" ? place.noteTe : place.noteEn) : `${place.name}, ${tr("krishnaDistrict")}`}
+        </Text>
+      </Pressable>
+      {kind === "drop" ? (
+        <Pressable style={styles.plusBtn} onPress={addStop}><Icon name="plus" size={22} color={colors.primary} /></Pressable>
+      ) : null}
+    </View>
+  );
   return (
-    <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={0}>
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-      automaticallyAdjustKeyboardInsets>
-      <ScreenTitle title={tr(draft.serviceType==="within_district" ? "withinDistrict" : "outstation")} onBack={back} step={0} steps={3} />
-      <Card style={styles.routeCard}>
-        <View style={styles.routeRow}><View style={[styles.arrow,{backgroundColor:colors.green}]}><Icon name="arrowUp" size={19} color="#fff" /></View>
-          <View style={[styles.routeBox,{flex:1}]}><Text style={styles.bold}>{draft.pickup.name}</Text><Text style={styles.muted}>{draft.pickup.area}</Text></View></View>
-        <View style={styles.dash} />
-        <View style={styles.routeRow}><View style={[styles.arrow,{backgroundColor:colors.red}]}><Icon name="arrowDown" size={19} color="#fff" /></View>
-          <TextInput style={styles.dropInput} placeholder={tr("whereDrop")} placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} returnKeyType="search" />
-          <View style={styles.plus}><Icon name="plus" size={20} color={colors.ink} /></View></View>
-      </Card>
-      <View style={styles.locateRow}><Icon name="locate" size={18} color={colors.primary} /><Text style={styles.link}>{tr("locateOnMap")}</Text></View>
-      <MockMap pickupLabel={draft.pickup.area} dropLabel={draft.drop?.area ?? tr("drop")} progress={draft.drop ? 0.35 : 0.08} height={260} vehicleType={draft.vehicleType} />
-      <Text style={styles.section}>{tr("recentPlaces")}</Text>
-      {places.map(p => (
-        <Pressable key={p.id} onPress={() => setDraft({ ...draft, drop: p })}>
-          <Card style={[styles.placeRow, draft.drop?.id===p.id && styles.selected]}>
-            <Icon name="pin" size={22} color={colors.red} />
-            <View style={{flex:1}}><Text style={styles.bold}>{p.name}</Text><Text style={styles.muted}>{p.area}</Text></View>
-            {draft.drop?.id===p.id ? <Icon name="check" size={20} color={colors.primary} /> : null}
-          </Card>
-        </Pressable>
-      ))}
-      <PrimaryButton label={tr("continue")} disabled={!draft.drop} onPress={() => go("load")} />
-    </ScrollView>
-    </KeyboardAvoidingView>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AppHead onBack={back} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 18 }}>
+        <View style={styles.routeCard}>
+          {stopRow(draft.pickup, "pickup")}
+          <View style={styles.rail} />
+          {draft.stop ? <>{stopRow(draft.stop, "stop")}<View style={styles.rail} /></> : null}
+          {stopRow(draft.drop, "drop")}
+        </View>
+        <View style={styles.mapCard}>
+          <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={260} showVehicle={false} />
+        </View>
+      </ScrollView>
+      <View style={styles.footer}><PrimaryButton label={tr("continue")} onPress={() => go("load")} /></View>
+      <PlacePicker visible={picker !== null} kind={picker ?? "pickup"} draft={draft} setDraft={setDraft} onClose={() => setPicker(null)} />
+    </View>
   );
 }
 
-const WEIGHTS = [100,250,500,750,1000,1500,2000,4000,8000];
+// ---------------- Load details ----------------
+const WEIGHT_CHIPS = [250, 500, 1000, 2000, 5000, 10000];
 export function LoadScreen({ draft, setDraft, go, back }: any) {
-  const tr = useT(); const [when, setWhen] = useState("now");
-  const chooseWeight = (weightKg: number) => setDraft({ ...draft, weightKg, vehicleType: recommendVehicle(weightKg) });
+  const tr = useT(); const f = useF(); const { lang } = useLang();
+  const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
+  const setWeight = (weightKg: number) => setDraft({ ...draft, weightKg });
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <ScreenTitle title={tr("loadDetails")} sub={`${draft.pickup.name} → ${draft.drop?.name ?? ""}`} onBack={back} step={1} steps={3} />
-      <View style={styles.restricted}><Icon name="box" size={22} color="#B45309" /><Text style={styles.restrictedText}>{tr("restrictedItems")}</Text></View>
-      <Text style={styles.section}>{tr("whatGoods")}</Text>
-      <View style={styles.goodsGrid}>
-        {GOODS_TYPES.map((g: GoodsType) => (
-          <Pressable key={g} onPress={() => setDraft({...draft, goodsType:g})}
-            style={[styles.goodsTile, draft.goodsType===g && styles.goodsTileOn]}>
-            <Icon name={GOODS_ICON[g]} size={38} color={draft.goodsType===g ? colors.primary : colors.navy} />
-            <Text style={[styles.goodsLabel, draft.goodsType===g && styles.goodsLabelOn]}>{tr(`goods_${g}` as StringKey)}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Card>
-        <Text style={styles.section}>{tr("weight")}</Text>
-        <Text style={styles.weightValue}>{draft.weightKg>=1000 ? `${draft.weightKg/1000} ${tr("tonne")}` : `${draft.weightKg} ${tr("kg")}`}</Text>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AppHead title={tr("loadDetails")} sub={tr("loadSub")} onBack={back} step={1} steps={4} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.pad}>
+        <RouteSummary pickup={draft.pickup} drop={draft.drop} distanceKm={distanceKm} />
+        <Label>{tr("cropType")}</Label>
+        <View style={styles.cropGrid}>
+          {GOODS_TYPES.map((g: GoodsType) => {
+            const on = draft.goodsType === g;
+            return (
+              <Pressable key={g} onPress={() => setDraft({ ...draft, goodsType: g })} style={[styles.cropTile, on && styles.cropTileOn]}>
+                <View style={styles.cropIcon}><Icon name={GOODS_ICON[g]} size={20} color={colors.legacyBlue} /></View>
+                <Text style={[styles.cropLabel, f(800), on && { color: colors.navy }]}>{tr(`goods_${g}` as StringKey)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.restricted}>
+          <Icon name="shield" size={24} color={colors.warningIcon} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.restrictedTitle, f(800)]}>{tr("restrictedTitle")}</Text>
+            <Text style={[styles.restrictedSub, f(600)]}>{tr("restrictedSub")}</Text>
+          </View>
+        </View>
+        <Label>{tr("howMuchWeight")}</Label>
+        <Card>
+          <Text style={[styles.weightValue, f(800)]}>
+            {weightLabel(lang, draft.weightKg)} <Text style={[styles.weightCrop, f(700)]}>{tr(`goods_${draft.goodsType}` as StringKey)}</Text>
+          </Text>
+          <WeightSlider value={draft.weightKg} onChange={setWeight} />
+          <View style={styles.chips}>
+            {WEIGHT_CHIPS.map(w => (
+              <Chip key={w} label={weightLabel(lang, w)} selected={draft.weightKg === w} onPress={() => setWeight(w)} />
+            ))}
+          </View>
+        </Card>
+        <Label>{tr("whenNeeded")}</Label>
         <View style={styles.chips}>
-          {WEIGHTS.map(w => <Chip key={w} label={w>=1000 ? `${w/1000} ${tr("tonne")}` : `${w} ${tr("kg")}`} selected={draft.weightKg===w} onPress={() => chooseWeight(w)} />)}
+          <Chip label={tr("now")} sub={tr("nowSub")} selected={draft.when === "now"} onPress={() => setDraft({ ...draft, when: "now" as WhenType })} />
+          <Chip label={tr("todayEvening")} sub={tr("todayEveningSub")} selected={draft.when === "today"} onPress={() => setDraft({ ...draft, when: "today" as WhenType })} />
+          <Chip label={tr("tomorrowMorning")} sub={tr("tomorrowMorningSub")} selected={draft.when === "tomorrow"} onPress={() => setDraft({ ...draft, when: "tomorrow" as WhenType })} />
         </View>
-      </Card>
-      <Text style={styles.section}>{tr("whenNeeded")}</Text>
-      <View style={styles.chips}>
-        {(["now","today","tomorrow"] as const).map(w =>
-          <Chip key={w} label={tr(w)} selected={when===w} onPress={() => setWhen(w)} />)}
+        <Label>{tr("extraHelp")}</Label>
+        <View style={styles.toggleRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.toggleTitle, f(800)]}>{tr("loadingHelpTitle")}</Text>
+            <Text style={[styles.toggleSub, f(600)]}>{tr("loadingHelpSub")}</Text>
+          </View>
+          <Toggle value={draft.loadingHelp} onChange={v => setDraft({ ...draft, loadingHelp: v })} />
+        </View>
+      </ScrollView>
+      <View style={styles.footer}>
+        <PrimaryButton label={tr("seeVehicles")} onPress={() => {
+          const rec = recommendVehicle(draft.weightKg, distanceKm);
+          const current = VEHICLES.find(v => v.type === draft.vehicleType);
+          if (!current || current.capacityKg < draft.weightKg) setDraft({ ...draft, vehicleType: rec });
+          go("vehicle");
+        }} />
       </View>
-      <Card><View style={styles.rowBetween}><Text style={styles.bold}>{tr("needLoadingHelp")}</Text>
-        <Switch value={draft.loadingHelp} onValueChange={v => setDraft({...draft, loadingHelp:v})} trackColor={{true: colors.green}} /></View></Card>
-      <PrimaryButton label={tr("seeVehicles")} onPress={() => go("vehicle")} />
-    </ScrollView>
+    </View>
+  );
+}
+function WeightSlider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const [width, setWidth] = useState(300);
+  const min = 100, max = 16000;
+  const frac = (value - min) / (max - min);
+  const setFromX = (x: number) => {
+    const raw = min + Math.min(1, Math.max(0, x / width)) * (max - min);
+    onChange(Math.round(raw / 100) * 100);
+  };
+  return (
+    <View style={styles.slider} onLayout={e => setWidth(e.nativeEvent.layout.width)}
+      onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
+      onResponderGrant={e => setFromX(e.nativeEvent.locationX)}
+      onResponderMove={e => setFromX(e.nativeEvent.locationX)}>
+      <View style={styles.sliderTrack} />
+      <View style={[styles.sliderFill, { width: `${frac * 100}%` }]} />
+      <View style={[styles.sliderThumb, { left: `${frac * 100}%` }]} />
+    </View>
   );
 }
 
+// ---------------- Vehicle select ----------------
 export function VehicleScreen({ draft, setDraft, go, back }: any) {
-  const tr = useT();
-  const distanceKm = useMemo(() => draft.drop ? haversineKm(draft.pickup, draft.drop) : 0, [draft]);
-  const recommended = recommendVehicle(draft.weightKg);
-  const sorted = [...VEHICLES].sort((a,b) => (a.type===recommended?-1:0) - (b.type===recommended?-1:0));
+  const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
+  const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
+  const recommended = recommendVehicle(draft.weightKg, distanceKm);
+  const recVehicle = VEHICLES.find(v => v.type === recommended)!;
+  const others = VEHICLES.filter(v => v.type !== recommended);
+  const fareOf = (type: VehicleType) => estimateFare(type, distanceKm, { loadingHelp: draft.loadingHelp });
+  const pickVehicle = (type: VehicleType, capacityKg: number) => {
+    if (capacityKg < draft.weightKg) {
+      toast(tr("capacityToast", { veh: tr(`vehicle_${type}` as StringKey), weight: weightLabel(lang, draft.weightKg) }));
+      return;
+    }
+    setDraft({ ...draft, vehicleType: type });
+  };
+  const priceText = (type: VehicleType) => type === "tractor_trolley"
+    ? `${formatRupees(fareOf(type).baseFare)}` : formatRupees(fareOf(type).baseFare + fareOf(type).distanceFare);
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <ScreenTitle title={tr("selectVehicle")} sub={`${tr(`goods_${draft.goodsType}` as StringKey)} · ${draft.weightKg} ${tr("kg")} · ${distanceKm} ${tr("km")}`} onBack={back} step={2} steps={3} />
-      <MockMap pickupLabel={draft.pickup.area} dropLabel={draft.drop?.area ?? ""} progress={0.3} height={150} vehicleType={draft.vehicleType} />
-      {sorted.map(v => {
-        const fare = estimateFare(v.type, distanceKm, { loadingHelp: draft.loadingHelp });
-        const isRec = v.type === recommended, selected = draft.vehicleType === v.type;
-        const tooSmall = v.capacityKg < draft.weightKg;
-        return (
-          <Pressable key={v.type} onPress={() => setDraft({...draft, vehicleType: v.type as VehicleType})}>
-            <Card style={[styles.vehicleRow, isRec && styles.vehicleRec, selected && styles.selected, tooSmall && styles.tooSmall]}>
-              <VehicleArt type={v.type} width={isRec ? 118 : 86} />
-              <View style={{flex:1}}>
-                {isRec ? <Text style={styles.rec}>{tr("recommended")}</Text> : null}
-                <Text style={isRec ? styles.vehicleNameBig : styles.bold}>{tr(`vehicle_${v.type}` as StringKey)}</Text>
-                <Text style={styles.muted}>{v.capacityKg} {tr("kg")} · {v.etaMins} {tr("mins")} · {v.dimensionsFt} ft</Text>
-                {tooSmall ? <View style={styles.tooSmallBadge}><Text style={styles.tooSmallText}>{tr("tooSmall")}</Text></View> : null}
+    <View style={{ flex: 1, backgroundColor: colors.homeBg }}>
+      <AppHead title={tr("vehicleSelect")} sub={`${tr(`goods_${draft.goodsType}` as StringKey)} · ${weightLabel(lang, draft.weightKg)}`}
+        onBack={back} step={2} steps={4} />
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={150} showVehicle={false} />
+        <View style={styles.vehicleSheet}>
+          <View style={styles.grip} />
+          <Text style={[styles.vehSection, f(800)]}>{tr("recommended")}</Text>
+          <Pressable onPress={() => pickVehicle(recVehicle.type, recVehicle.capacityKg)} style={styles.recCard}>
+            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+              <Defs><LinearGradient id="rec" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor="#E3EFFF"/><Stop offset="0.62" stopColor="#F7FAFF"/>
+              </LinearGradient></Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill="url(#rec)"/>
+            </Svg>
+            <Text style={[styles.dimLabel, f(800)]}>{recVehicle.dimensionsFt} ft</Text>
+            <View style={styles.recArt}><VehicleArt type={recVehicle.type} width={149} /></View>
+            <View style={styles.recRow}>
+              <View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                  <Text style={[styles.recName, f(800)]}>{tr(`vehicle_${recVehicle.type}` as StringKey)}</Text>
+                  {draft.vehicleType === recVehicle.type ? <View style={styles.selBadge}><Text style={[styles.selBadgeText, f(800)]}>{tr("selected")}</Text></View> : null}
+                </View>
+                <Text style={[styles.vehSub, f(600)]}>{tr(`cap_${recVehicle.type}` as StringKey)} · {recVehicle.etaMins} {tr("mins")} · {distanceKm} {tr("km")}</Text>
               </View>
-              <Text style={styles.price}>{v.type==="tractor_trolley" ? `₹650${tr("perHour")}` : formatRupees(fare.total)}</Text>
-            </Card>
+              <Text style={[styles.recPrice, f(800)]}>{priceText(recVehicle.type)}</Text>
+            </View>
           </Pressable>
-        );
-      })}
-      <PrimaryButton label={`${tr("proceedWith")} ${tr(`vehicle_${draft.vehicleType}` as StringKey)}`} onPress={() => go("review")} />
-    </ScrollView>
+          <Text style={[styles.vehSection, f(800), { marginTop: 18 }]}>{tr("otherVehicles")}</Text>
+          {others.map(v => {
+            const tooSmall = v.capacityKg < draft.weightKg;
+            return (
+              <Pressable key={v.type} onPress={() => pickVehicle(v.type, v.capacityKg)}
+                style={[styles.vehRow, tooSmall && { opacity: 0.45 }]}>
+                <View style={styles.vehArt}><VehicleArt type={v.type} width={84} /></View>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                    <Text style={[styles.vehName, f(800)]}>{tr(`vehicle_${v.type}` as StringKey)}</Text>
+                    {draft.vehicleType === v.type ? <View style={styles.selBadge}><Text style={[styles.selBadgeText, f(800)]}>{tr("selected")}</Text></View> : null}
+                    {tooSmall ? <View style={styles.lowBadge}><Text style={[styles.lowBadgeText, f(800)]}>{tr("capacityTooLow")}</Text></View> : null}
+                  </View>
+                  <Text style={[styles.vehSub, f(600)]}>{tr(`cap_${v.type}` as StringKey)} · {v.etaMins} {tr("mins")}</Text>
+                </View>
+                <Text style={[styles.vehPrice, f(800)]}>{priceText(v.type)}</Text>
+              </Pressable>
+            );
+          })}
+          <Text style={[styles.tollHint, f(600)]}>{tr("tollHint")}</Text>
+        </View>
+      </ScrollView>
+      <View style={styles.footer}>
+        <PrimaryButton label={tr("proceedWith", { veh: tr(`vehicle_${draft.vehicleType}` as StringKey) }) === "Proceed with"
+          ? `${tr("proceedWith")} ${tr(`vehicle_${draft.vehicleType}` as StringKey)}`
+          : tr("proceedWith", { veh: tr(`vehicle_${draft.vehicleType}` as StringKey) })}
+          onPress={() => go("review")} />
+      </View>
+    </View>
   );
 }
 
+// ---------------- Review ----------------
 export function ReviewScreen({ draft, setDraft, go, back, onBook }: any) {
-  const tr = useT();
-  const distanceKm = draft.drop ? haversineKm(draft.pickup, draft.drop) : 0;
-  const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp });
-  const vehicle = VEHICLES.find(v => v.type===draft.vehicleType)!;
+  const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
+  const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
+  const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
+  const vehicle = VEHICLES.find(v => v.type === draft.vehicleType)!;
+  const rate = DEFAULT_RATE_CONFIG.vehicles[draft.vehicleType as VehicleType];
+  const whenLabel = draft.when === "now" ? tr("whenNowLabel") : draft.when === "today" ? tr("whenTodayLabel") : tr("whenTomorrowLabel");
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <ScreenTitle title={tr("reviewBooking")} onBack={back} />
-      <Card style={{borderRadius:20}}>
-        <View style={styles.vehicleRow}><VehicleArt type={draft.vehicleType} width={92} />
-          <View style={{flex:1}}><Text style={styles.vehicleNameBig}>{tr(`vehicle_${draft.vehicleType}` as StringKey)}</Text>
-          <Text style={styles.muted}>{draft.pickup.name} → {draft.drop?.name}</Text></View>
-          <View style={styles.etaBox}><Text style={styles.etaNum}>{vehicle.etaMins}</Text><Text style={styles.muted}>{tr("mins")}</Text></View></View>
-        <View style={styles.freeNote}><Icon name="clock" size={19} color={colors.primary} /><Text style={styles.freeText}>{tr("freeLoading",{mins:90})}</Text></View>
-      </Card>
-      <Card>
-        <View style={styles.rowBetween}><Text style={styles.bold}>{tr("goods")}: {tr(`goods_${draft.goodsType}` as StringKey)} · {draft.weightKg} {tr("kg")}</Text>
-          <Text style={styles.link} onPress={() => go("load")}>{tr("changeGoods")}</Text></View>
-        <View style={[styles.rowBetween,{marginTop:10}]}><Text style={styles.bold}>{tr("vehicle")}: {tr(`vehicle_${draft.vehicleType}` as StringKey)}</Text>
-          <Text style={styles.link} onPress={() => go("vehicle")}>{tr("changeVehicle")}</Text></View>
-      </Card>
-      <Card>
-        <Text style={styles.section}>{tr("offers")}</Text>
-        <View style={styles.offerRow}><Icon name="tag" size={22} color={colors.green} /><Text style={styles.bold}>{tr("applyCoupon")}</Text></View>
-      </Card>
-      <Card>
-        <Text style={styles.section}>{tr("fareSummary")}</Text>
-        <FareRow label={tr("baseFare")} value={fare.baseFare} />
-        <FareRow label={`${tr("distanceFare")} (${distanceKm} ${tr("km")})`} value={fare.distanceFare} />
-        {fare.loadingHelpFee ? <FareRow label={tr("loadingHelp")} value={fare.loadingHelpFee} /> : null}
-        <View style={styles.divider} /><FareRow label={tr("total")} value={fare.total} bold />
-      </Card>
-      <Card style={{borderRadius:22}}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.muted}>{tr("paymentMethod")}</Text>
-          <Text style={styles.payAmount}>{formatRupees(fare.total)}</Text>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AppHead title={tr("reviewBooking")} onBack={back} step={3} steps={4} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.pad, { paddingTop: 6 }]}>
+        <View>
+          <View style={styles.reviewCard}>
+            <View style={styles.reviewArt}><VehicleArt type={draft.vehicleType} width={72} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.reviewVehName, f(800)]}>{tr(`vehicle_${draft.vehicleType}` as StringKey)}</Text>
+              <View style={styles.reviewLinks}>
+                <Text style={[styles.reviewLink, f(800)]} onPress={() => go("route")}>{tr("viewAddress")}</Text>
+                <Text style={[styles.reviewLink, f(800)]} onPress={() => go("vehicle")}>{tr("changeVehicle")}</Text>
+              </View>
+              <Text style={[styles.reviewRoute, f(600)]}>{draft.pickup.name} → {draft.drop.name} · {distanceKm} {tr("km")}</Text>
+            </View>
+            <View style={styles.etaBox}>
+              <Text style={[styles.etaNum, f(800)]}>{vehicle.etaMins}</Text>
+              <Text style={[styles.etaUnit, f(700)]}>{tr("mins")}</Text>
+            </View>
+          </View>
+          <View style={styles.freeNote}>
+            <Icon name="clock" size={20} color={colors.body2} />
+            <Text style={[styles.freeText, f(700)]}>{tr("freeLoading")}</Text>
+          </View>
         </View>
-        <View style={[styles.chips,{marginTop:8}]}>
-          <Chip icon="cash" label={tr("cash")} selected={draft.paymentMethod==="cash"} onPress={() => setDraft({...draft,paymentMethod:"cash"})} />
-          <Chip icon="upi" label={tr("upi")} selected={draft.paymentMethod==="upi"} onPress={() => setDraft({...draft,paymentMethod:"upi"})} />
+        <View style={styles.goodsRow}>
+          <Icon name={GOODS_ICON[draft.goodsType as GoodsType]} size={22} color={colors.body2} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.goodsTitle, f(700)]}>{tr("cropType")}</Text>
+            <Text style={[styles.goodsSub, f(600)]}>{tr(`goods_${draft.goodsType}` as StringKey)} · {weightLabel(lang, draft.weightKg)} · {whenLabel}</Text>
+          </View>
+          <Text style={[styles.changeGoods, f(800)]} onPress={() => go("load")}>{tr("changeGoods")}</Text>
         </View>
-      </Card>
-      <PrimaryButton label={`${tr("book")} ${tr(`vehicle_${draft.vehicleType}` as StringKey)} · ${formatRupees(fare.total)}`} onPress={onBook} />
-    </ScrollView>
+        <View style={styles.offersCard}>
+          <Text style={[styles.offersTitle, f(800)]}>{tr("offers")}</Text>
+          <Pressable style={styles.couponBtn} onPress={() => toast(tr("couponToast"))}>
+            <View style={styles.couponIcon}><Icon name="tag" size={22} color={colors.whatsapp} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.couponTitle, f(800)]}>{tr("applyCoupon")}</Text>
+              <Text style={[styles.couponSub, f(700)]}>{tr("couponSub")}</Text>
+            </View>
+            <Icon name="chevronRight" size={19} color="#98A6BA" />
+          </Pressable>
+          <Text style={[styles.earnCoins, f(700)]}>{tr("earnCoins")}</Text>
+        </View>
+        <Label>{tr("fareSummary")}</Label>
+        <Card>
+          {rate.perHour ? (
+            <BillRow label={tr("tractorFare", { hrs: fare.hours ?? 1 })} value={formatRupees(fare.baseFare)} />
+          ) : (
+            <>
+              <BillRow label={tr("baseFare")} value={formatRupees(fare.baseFare)} />
+              <BillRow label={tr("distanceFare", { perKm: rate.perKm, d: distanceKm })} value={formatRupees(fare.distanceFare)} />
+            </>
+          )}
+          {fare.loadingHelpFee ? <BillRow label={tr("loadingHelp")} value={formatRupees(fare.loadingHelpFee)} /> : null}
+          <BillRow label={tr("launchOffer")} value={`−${formatRupees(fare.discount)}`} green />
+          <BillRow label={tr("totalEstimate")} value={formatRupees(fare.total)} bold />
+        </Card>
+      </ScrollView>
+      <View style={styles.payFooter}>
+        <View style={styles.payLine}>
+          <View style={styles.payIcon}>
+            <Icon name={draft.paymentMethod === "upi" ? "upi" : "cash"} size={24} color={draft.paymentMethod === "upi" ? colors.primary : colors.whatsapp} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.paySmall, f(700)]}>{tr("paymentMethod")}</Text>
+            <Pressable style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+              onPress={() => setDraft({ ...draft, paymentMethod: draft.paymentMethod === "upi" ? "cash" : "upi" })}>
+              <Text style={[styles.payMethod, f(800)]}>{draft.paymentMethod === "upi" ? tr("upi") : tr("cash")}</Text>
+              <Icon name="chevronDown" size={16} color={colors.ink} />
+            </Pressable>
+          </View>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={[styles.payAmount, f(800)]}>{formatRupees(fare.total)}</Text>
+            <Text style={[styles.viewBreakup, f(800)]}>{tr("viewBreakup")}</Text>
+          </View>
+        </View>
+        <PrimaryButton label={tr("book", { veh: tr(`vehicle_${draft.vehicleType}` as StringKey) }) === "Book"
+          ? `${tr("book")} ${tr(`vehicle_${draft.vehicleType}` as StringKey)}`
+          : tr("book", { veh: tr(`vehicle_${draft.vehicleType}` as StringKey) })}
+          onPress={onBook} />
+      </View>
+    </View>
   );
 }
-function FareRow({ label, value, bold }: any) {
-  return <View style={styles.rowBetween}><Text style={bold?styles.bold:styles.muted}>{label}</Text><Text style={bold?styles.price:styles.bold}>{formatRupees(value)}</Text></View>;
-}
+
 const styles = StyleSheet.create({
-  page:{flex:1,backgroundColor:colors.background}, homePage:{flex:1,backgroundColor:colors.homeBg},
-  content:{padding:spacing.md,gap:14,paddingBottom:32},
-  promo:{flexDirection:"row",alignItems:"center",backgroundColor:colors.promo,borderRadius:22,padding:spacing.lg,gap:8,paddingBottom:52},
-  promoTitle:{fontSize:24,fontWeight:"800",color:colors.navy,lineHeight:30}, promoSub:{color:"#475569",marginTop:6},
-  promoBtn:{backgroundColor:colors.primary,alignSelf:"flex-start",borderRadius:10,paddingHorizontal:16,paddingVertical:10,marginTop:12},
-  pickupWrap:{marginTop:-38,marginHorizontal:6},
-  pickupCard:{flexDirection:"row",alignItems:"center",gap:12,borderRadius:18},
-  pickupDot:{width:36,height:36,borderRadius:18,backgroundColor:colors.green,alignItems:"center",justifyContent:"center"},
-  bold:{fontWeight:"700",color:colors.ink,fontSize:16}, muted:{color:colors.muted,fontSize:13.5}, link:{color:colors.primary,fontWeight:"700"},
-  section:{fontSize:17,fontWeight:"800",color:colors.ink,marginTop:4},
-  tiles:{flexDirection:"row",gap:12},
-  tile:{flex:1,backgroundColor:"#fff",borderRadius:20,padding:16,gap:6,minHeight:158,shadowColor:"#0A2A6B",shadowOpacity:0.08,shadowRadius:14,shadowOffset:{width:0,height:5},elevation:3},
-  tileWide:{flexDirection:"row",alignItems:"center",gap:14,backgroundColor:"#fff",borderRadius:20,padding:16,shadowColor:"#0A2A6B",shadowOpacity:0.08,shadowRadius:14,shadowOffset:{width:0,height:5},elevation:3},
-  tileArt:{height:64,justifyContent:"center"},
-  tileTitle:{fontSize:14.5,fontWeight:"800",color:colors.ink}, tileSub:{color:colors.muted,fontSize:12.5,lineHeight:17},
-  rewards:{flexDirection:"row",alignItems:"center",gap:14,backgroundColor:"#4C1D95"}, rewardsTitle:{color:"#fff",fontWeight:"800",fontSize:17},
-  announce:{flexDirection:"row",alignItems:"center",gap:14},
-  announceIcon:{width:46,height:46,borderRadius:14,backgroundColor:colors.sky,alignItems:"center",justifyContent:"center"},
-  routeCard:{borderRadius:22},
-  routeRow:{flexDirection:"row",alignItems:"center",gap:12}, arrow:{width:36,height:36,borderRadius:18,alignItems:"center",justifyContent:"center"},
-  routeBox:{backgroundColor:colors.background,borderRadius:14,padding:12},
-  dash:{borderLeftWidth:2,borderStyle:"dashed",borderColor:colors.border,height:20,marginLeft:17,marginVertical:4},
-  dropInput:{flex:1,borderWidth:1,borderColor:colors.border,borderRadius:14,padding:14,fontSize:16,color:colors.ink,backgroundColor:"#fff"},
-  plus:{width:44,height:44,borderRadius:22,backgroundColor:colors.background,alignItems:"center",justifyContent:"center"},
-  locateRow:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:7},
-  placeRow:{flexDirection:"row",gap:12,alignItems:"center"}, selected:{borderColor:colors.primary,borderWidth:2,backgroundColor:colors.sky},
-  restricted:{flexDirection:"row",alignItems:"center",gap:10,backgroundColor:colors.warningBg,borderRadius:18,padding:14},
-  restrictedText:{color:"#92400E",fontWeight:"700",flex:1},
-  goodsGrid:{flexDirection:"row",flexWrap:"wrap",gap:10},
-  goodsTile:{width:"31.5%",backgroundColor:"#fff",borderRadius:16,paddingVertical:16,alignItems:"center",gap:8,borderWidth:1,borderColor:colors.border},
-  goodsTileOn:{borderColor:colors.primary,borderWidth:2,backgroundColor:colors.sky},
-  goodsLabel:{fontSize:13.5,fontWeight:"600",color:colors.ink,textAlign:"center"}, goodsLabelOn:{color:colors.primaryDark,fontWeight:"800"},
-  weightValue:{fontSize:29,fontWeight:"800",color:colors.navy,marginVertical:8},
-  chips:{flexDirection:"row",flexWrap:"wrap",gap:10}, vehicleRow:{flexDirection:"row",alignItems:"center",gap:14},
-  vehicleRec:{borderColor:colors.primary,borderWidth:2,borderRadius:20,backgroundColor:colors.sky},
-  vehicleNameBig:{fontSize:19,fontWeight:"800",color:colors.ink},
-  tooSmall:{opacity:0.45}, tooSmallBadge:{alignSelf:"flex-start",backgroundColor:"#FCE7F3",borderRadius:999,paddingHorizontal:9,paddingVertical:3,marginTop:5},
-  tooSmallText:{color:"#BE185D",fontSize:11.5,fontWeight:"800"},
-  rec:{color:colors.primary,fontWeight:"800",fontSize:12,textTransform:"uppercase"}, price:{fontWeight:"800",fontSize:17,color:colors.ink},
-  etaBox:{backgroundColor:colors.background,borderRadius:14,padding:10,alignItems:"center"}, etaNum:{fontSize:22,fontWeight:"800",color:colors.ink},
-  freeNote:{flexDirection:"row",alignItems:"center",gap:9,backgroundColor:"#E3EFFF",borderRadius:14,padding:12,marginTop:12},
-  freeText:{color:colors.ink,flex:1},
-  offerRow:{flexDirection:"row",alignItems:"center",gap:10,marginTop:8},
-  payAmount:{fontSize:20,fontWeight:"800",color:colors.ink},
-  rowBetween:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingVertical:4},
-  divider:{height:1,backgroundColor:colors.border,marginVertical:8,borderStyle:"dashed"},
+  pad: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 20 },
+  footer: { backgroundColor: "#fff", paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16, shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 24, shadowOffset: { width: 0, height: -6 }, elevation: 8 },
+  // Home
+  promo: { backgroundColor: colors.promo, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 52, overflow: "hidden", position: "relative" },
+  promoTitle: { fontSize: 24, lineHeight: 30, color: colors.navy, maxWidth: "62%", letterSpacing: -0.2 },
+  promoItalic: { fontStyle: "italic", textDecorationLine: "underline", textDecorationColor: colors.orange },
+  promoBtn: { backgroundColor: colors.primary, alignSelf: "flex-start", borderRadius: 10, paddingHorizontal: 18, paddingVertical: 11, marginTop: 16 },
+  promoBtnText: { color: "#fff", fontSize: 14.5 },
+  promoArt: { position: "absolute", right: -8, bottom: 6, width: "46%", maxWidth: 190, alignItems: "flex-end" },
+  pickupCard: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: "#fff", borderRadius: 18, paddingHorizontal: 18, paddingVertical: 17, marginTop: -38, marginHorizontal: 16, shadowColor: "#101828", shadowOpacity: 0.12, shadowRadius: 28, shadowOffset: { width: 0, height: 10 }, elevation: 6, zIndex: 2 },
+  pickupLabel: { fontSize: 15, color: colors.ink },
+  pickupAddr: { fontSize: 13.5, color: colors.muted, marginTop: 2 },
+  homePad: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 20 },
+  tiles: { flexDirection: "row", gap: 12 },
+  tile: { flex: 1, backgroundColor: "#fff", borderRadius: 20, paddingHorizontal: 6, paddingTop: 16, paddingBottom: 15, alignItems: "center", shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  tileArt: { height: 64, justifyContent: "center" },
+  tileTitle: { fontSize: 14.5, lineHeight: 19, color: colors.ink, textAlign: "center" },
+  tileSub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 4, paddingHorizontal: 8, textAlign: "center" },
+  rewards: { flexDirection: "row", alignItems: "center", gap: 15, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 19, marginTop: 18, overflow: "hidden", shadowColor: "#2B1D8F", shadowOpacity: 0.28, shadowRadius: 26, shadowOffset: { width: 0, height: 12 }, elevation: 6 },
+  coin: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.amber, borderWidth: 3, borderColor: "#FFD166", alignItems: "center", justifyContent: "center" },
+  coinText: { color: "#7A4A00", fontSize: 21 },
+  rewardsTitle: { color: "#fff", fontSize: 17.5 },
+  rewardsSub: { color: "rgba(255,255,255,0.88)", fontSize: 13, marginTop: 2 },
+  rewardsArrow: { color: "#fff", fontSize: 22 },
+  announceLabel: { fontSize: 16, color: colors.muted, marginTop: 24, marginHorizontal: 2, marginBottom: 12 },
+  announceCard: { flexDirection: "row", alignItems: "center", gap: 13, backgroundColor: "#fff", borderRadius: 18, paddingHorizontal: 18, paddingVertical: 16, shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  megaBox: { width: 44, height: 44, borderRadius: 13, backgroundColor: "#FFF3D6", alignItems: "center", justifyContent: "center" },
+  megaBadge: { position: "absolute", top: -6, right: -6, width: 19, height: 19, borderRadius: 10, backgroundColor: colors.rose, alignItems: "center", justifyContent: "center" },
+  megaBadgeText: { color: "#fff", fontSize: 10.5 },
+  announceText: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.body },
+  viewAllBtn: { backgroundColor: colors.tint, borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9 },
+  viewAllText: { color: colors.primary, fontSize: 13.5 },
+  dotsRow: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 13 },
+  annDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#C3CEDE" },
+  bookAgainLabel: { fontSize: 15, color: colors.ink, marginTop: 22, marginHorizontal: 2, marginBottom: 10 },
+  bookAgainCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  bookAgainTitle: { fontSize: 15, color: colors.ink },
+  bookAgainSub: { fontSize: 12.5, lineHeight: 18, color: colors.muted2 },
+  rebookBtn: { backgroundColor: colors.tint, borderRadius: 9, paddingHorizontal: 16, paddingVertical: 10 },
+  rebookText: { color: colors.legacyBlue, fontSize: 13.5 },
+  // Picker
+  scrim: { flex: 1, backgroundColor: "rgba(10,26,54,0.5)", justifyContent: "flex-end" },
+  pickerSheet: { backgroundColor: colors.scrollBg, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 18, maxHeight: "82%" },
+  grip: { width: 42, height: 5, borderRadius: 99, backgroundColor: colors.borderStrong, alignSelf: "center", marginBottom: 14 },
+  pickerTitle: { fontSize: 18.5, color: colors.ink, marginBottom: 12 },
+  placeRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 9 },
+  placeRowSel: { borderColor: colors.legacyBlue, backgroundColor: colors.selectedTint },
+  placeName: { fontSize: 15.5, color: colors.ink },
+  placeNote: { fontSize: 12.5, color: colors.muted2, marginTop: 1 },
+  placeDist: { fontSize: 12.5, color: colors.legacyBlue },
+  pickerHint: { fontSize: 13, color: colors.muted2, marginTop: 12 },
+  // Route
+  routeCard: { backgroundColor: "#fff", borderRadius: 22, padding: 16, marginTop: 6, marginHorizontal: 16, shadowColor: "#101828", shadowOpacity: 0.09, shadowRadius: 26, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
+  stopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  arrowCircle: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  stopBox: { flex: 1, backgroundColor: colors.inputFill2, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 12 },
+  stopBoxDrop: { backgroundColor: "#fff", borderWidth: 1.5, borderColor: colors.borderStrong, paddingVertical: 16 },
+  stopName: { fontSize: 15, color: colors.ink },
+  stopAddr: { fontSize: 13, color: colors.muted, marginTop: 1 },
+  plusBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.tint, alignItems: "center", justifyContent: "center" },
+  rail: { width: 2, height: 22, marginLeft: 17, borderLeftWidth: 2, borderStyle: "dashed", borderColor: "#B9C8DE", marginVertical: 2 },
+  mapCard: { margin: 16, borderRadius: 22, overflow: "hidden", shadowColor: "#101828", shadowOpacity: 0.12, shadowRadius: 26, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
+  // Load
+  cropGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  cropTile: { width: "31.5%", backgroundColor: "#fff", borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 6, paddingVertical: 13, alignItems: "center" },
+  cropTileOn: { borderColor: colors.legacyBlue, backgroundColor: colors.selectedTint },
+  cropIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.tint, alignItems: "center", justifyContent: "center", marginBottom: 7 },
+  cropLabel: { fontSize: 13, color: colors.body, textAlign: "center" },
+  restricted: { flexDirection: "row", alignItems: "center", gap: 13, backgroundColor: colors.warningBg, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 16, marginTop: 14 },
+  restrictedTitle: { fontSize: 15.5, color: colors.ink },
+  restrictedSub: { fontSize: 13, color: colors.muted, marginTop: 1 },
+  weightValue: { fontSize: 29, lineHeight: 32, color: colors.ink, letterSpacing: -0.3 },
+  weightCrop: { fontSize: 14, color: colors.muted2 },
+  slider: { height: 36, justifyContent: "center", marginTop: 6, marginBottom: 2 },
+  sliderTrack: { height: 6, borderRadius: 3, backgroundColor: colors.border },
+  sliderFill: { position: "absolute", height: 6, borderRadius: 3, backgroundColor: colors.legacyBlue },
+  sliderThumb: { position: "absolute", width: 26, height: 26, borderRadius: 13, backgroundColor: "#fff", borderWidth: 3, borderColor: colors.legacyBlue, marginLeft: -13, shadowColor: "#101828", shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  toggleRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, shadowColor: "#101828", shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  toggleTitle: { fontSize: 15, color: colors.ink },
+  toggleSub: { fontSize: 12.5, color: colors.muted2, marginTop: 1 },
+  // Vehicle
+  vehicleSheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: -20, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 18, shadowColor: "#101828", shadowOpacity: 0.09, shadowRadius: 28, shadowOffset: { width: 0, height: -8 }, elevation: 6 },
+  vehSection: { fontSize: 15, color: colors.muted, marginHorizontal: 2, marginTop: 8, marginBottom: 14 },
+  recCard: { borderWidth: 2, borderColor: colors.primary, borderRadius: 20, padding: 18, marginBottom: 8, overflow: "hidden" },
+  dimLabel: { position: "absolute", top: 8, alignSelf: "center", fontSize: 12, color: colors.primary, zIndex: 2 },
+  recArt: { alignItems: "center", paddingTop: 16, paddingBottom: 8 },
+  recRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 8 },
+  recName: { fontSize: 19, color: colors.ink },
+  recPrice: { fontSize: 19, color: colors.ink },
+  vehSub: { fontSize: 13.5, color: colors.muted, marginTop: 3 },
+  selBadge: { backgroundColor: colors.greenTint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  selBadgeText: { color: colors.greenDark, fontSize: 10.5 },
+  lowBadge: { backgroundColor: colors.roseTint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  lowBadgeText: { color: colors.redText, fontSize: 10.5 },
+  vehRow: { flexDirection: "row", alignItems: "center", gap: 15, paddingVertical: 15, paddingHorizontal: 2, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  vehArt: { width: 86, alignItems: "center" },
+  vehName: { fontSize: 16.5, color: colors.ink },
+  vehPrice: { fontSize: 17, color: colors.ink },
+  tollHint: { fontSize: 13, color: colors.muted2, marginTop: 12 },
+  // Review
+  reviewCard: { flexDirection: "row", gap: 15, backgroundColor: "#fff", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, shadowColor: "#101828", shadowOpacity: 0.06, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  reviewArt: { width: 78, height: 58, borderRadius: 10, backgroundColor: colors.tint, alignItems: "center", justifyContent: "center" },
+  reviewVehName: { fontSize: 18, color: colors.ink },
+  reviewLinks: { flexDirection: "row", gap: 14, flexWrap: "wrap", marginTop: 2 },
+  reviewLink: { color: colors.primary, fontSize: 14, paddingVertical: 3 },
+  reviewRoute: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  etaBox: { backgroundColor: colors.background, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10, alignItems: "center", alignSelf: "flex-start" },
+  etaNum: { fontSize: 24, lineHeight: 25, color: colors.ink },
+  etaUnit: { fontSize: 12.5, color: colors.muted },
+  freeNote: { flexDirection: "row", alignItems: "center", gap: 11, backgroundColor: "#E3EFFF", borderBottomLeftRadius: 20, borderBottomRightRadius: 20, paddingHorizontal: 18, paddingVertical: 15 },
+  freeText: { flex: 1, fontSize: 14.5, lineHeight: 22, color: colors.ink2 },
+  goodsRow: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: "#fff", borderWidth: 1.5, borderColor: colors.borderSoft, borderRadius: 16, paddingHorizontal: 18, paddingVertical: 16, marginTop: 16 },
+  goodsTitle: { fontSize: 15.5, color: colors.ink2 },
+  goodsSub: { fontSize: 12.5, color: colors.muted, marginTop: 1 },
+  changeGoods: { color: colors.primary, fontSize: 13.5 },
+  offersCard: { backgroundColor: "#fff", borderRadius: 20, paddingHorizontal: 18, paddingVertical: 19, marginTop: 16, ...shadows.cardShadow },
+  offersTitle: { fontSize: 17, color: colors.ink, marginBottom: 15 },
+  couponBtn: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: colors.scrollBg, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 13 },
+  couponIcon: { width: 46, height: 46, borderRadius: 13, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#101828", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  couponTitle: { fontSize: 15.5, color: colors.ink },
+  couponSub: { fontSize: 12.5, color: colors.whatsapp, marginTop: 1 },
+  earnCoins: { textAlign: "center", fontSize: 13.5, color: colors.muted, marginTop: 15 },
+  payFooter: { backgroundColor: "#fff", borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16, shadowColor: "#101828", shadowOpacity: 0.09, shadowRadius: 28, shadowOffset: { width: 0, height: -8 }, elevation: 8 },
+  payLine: { flexDirection: "row", alignItems: "center", gap: 13, marginBottom: 14 },
+  payIcon: { width: 46, height: 46, borderRadius: 13, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" },
+  paySmall: { fontSize: 13, color: colors.muted },
+  payMethod: { fontSize: 16, color: colors.ink },
+  payAmount: { fontSize: 20, color: colors.ink },
+  viewBreakup: { fontSize: 13.5, color: colors.primary },
 });

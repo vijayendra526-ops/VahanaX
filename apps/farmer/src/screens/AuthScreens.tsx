@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import Svg, { Circle, Path, Rect } from "react-native-svg";
-import { colors, radius, spacing } from "@vahanax/shared";
-import { Icon, LanguageToggle, Logo, PrimaryButton, useT } from "../components/ui";
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import Svg, { Circle, Path, Polyline, Rect } from "react-native-svg";
+import { colors } from "@vahanax/shared";
+import { Icon, IndiaFlag, LanguageToggleButton, Logo, PrimaryButton, Wordmark, useF, useT, useToast } from "../components/ui";
 import { mockApi } from "../services/mockApi";
 
-// Keeps the form above the keyboard: shrinks the header area and scrolls the
-// sheet into view when the keyboard opens (iPhone numeric pad covered the
-// whole bottom sheet before this).
 function useKeyboardOpen(scrollRef: React.RefObject<React.ElementRef<typeof ScrollView> | null>) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -22,167 +19,222 @@ function useKeyboardOpen(scrollRef: React.RefObject<React.ElementRef<typeof Scro
   }, [scrollRef]);
   return open;
 }
-
-function AuthShell({ children }: { children: (keyboardOpen: boolean) => React.ReactNode }) {
+function AuthShell({ children, bg }: { children: (keyboardOpen: boolean) => React.ReactNode; bg: string }) {
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const keyboardOpen = useKeyboardOpen(scrollRef);
   return (
-    <KeyboardAvoidingView
-      style={styles.page}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={0}
-    >
-      <ScrollView
-        ref={scrollRef}
-        style={styles.page}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-      >
-        <Pressable style={styles.fill} onPress={Keyboard.dismiss}>
-          {children(keyboardOpen)}
-        </Pressable>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: bg }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}
+        keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        showsVerticalScrollIndicator={false} bounces={false}>
+        <Pressable style={{ flex: 1 }} onPress={Keyboard.dismiss}>{children(keyboardOpen)}</Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-function IndiaFlag() {
-  return (
-    <Svg width={26} height={18} viewBox="0 0 26 18">
-      <Rect x="0" y="0" width="26" height="6" fill="#F97316"/><Rect x="0" y="6" width="26" height="6" fill="#fff"/>
-      <Rect x="0" y="12" width="26" height="6" fill="#159947"/><Circle cx="13" cy="9" r="2.4" fill="none" stroke="#0B57D0" strokeWidth="1.1"/>
-    </Svg>
-  );
-}
-function MapPattern() {
-  return (
-    <Svg width="100%" height="100%" viewBox="0 0 400 420" preserveAspectRatio="xMidYMid slice" style={{position:"absolute",top:0,left:0,right:0,bottom:0}}>
-      <Rect x="0" y="0" width="400" height="420" fill="#DCECFB"/>
-      <Path d="M0 70 H400M0 150 H400M0 240 H400M0 330 H400M70 0 V420M160 0 V420M255 0 V420M340 0 V420" stroke="#FFFFFF" strokeWidth="10" opacity="0.65"/>
-      <Path d="M-20 390 C90 300 150 350 235 255 S360 120 420 90" fill="none" stroke="#7CC4F5" strokeWidth="5" strokeLinecap="round"/>
-      <Circle cx="62" cy="342" r="12" fill="#7CC4F5"/><Circle cx="62" cy="342" r="5" fill="#fff"/>
-      <Circle cx="338" cy="112" r="12" fill="#7CC4F5"/><Circle cx="338" cy="112" r="5" fill="#fff"/>
-    </Svg>
-  );
-}
-
-export function SplashScreen({ onDone, appLabel }: { onDone: () => void; appLabel: string }) {
+// ---------- Splash / flash (prototype: navy, logo 122, route draw, orange bar) ----------
+export function SplashScreen({ onDone }: { onDone: () => void; appLabel?: string }) {
+  const tr = useT(); const f = useF();
   const bar = useRef(new Animated.Value(0)).current;
+  const pop = useRef(new Animated.Value(0)).current;
+  const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(bar, { toValue: 1, duration: 2600, useNativeDriver: false }).start();
-    const id = setTimeout(onDone, 2800); return () => clearTimeout(id);
-  }, [onDone, bar]);
-  const tr = useT();
+    Animated.timing(bar, { toValue: 1, duration: 2800, easing: Easing.linear, useNativeDriver: false }).start();
+    Animated.timing(pop, { toValue: 1, duration: 650, easing: Easing.bezier(0.2, 1.5, 0.4, 1), useNativeDriver: true }).start();
+    Animated.timing(fade, { toValue: 1, duration: 550, delay: 220, useNativeDriver: true }).start();
+    const id = setTimeout(onDone, 2800);
+    return () => clearTimeout(id);
+  }, [onDone, bar, pop, fade]);
   return (
     <Pressable style={styles.splash} onPress={onDone}>
-      <Logo size={122} />
-      <Text style={styles.brand}>VAHANA<Text style={{ color: colors.orange }}>X</Text></Text>
-      <Text style={styles.splashTag}>{tr("tagline")}</Text>
-      <Text style={styles.splashApp}>{appLabel}</Text>
-      <View style={styles.route}><View style={styles.dot} /><View style={styles.routeLine} /><View style={[styles.dot,{backgroundColor:colors.orange}]} /></View>
-      <View style={styles.loadTrack}><Animated.View style={[styles.loadBar,{width:bar.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]} /></View>
+      <Svg width="100%" height="100%" viewBox="0 0 360 720" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
+        <Path d="M0 120 H360M0 300 H360M0 480 H360M0 640 H360M70 0 V720M180 0 V720M290 0 V720" stroke="#FFFFFF" strokeWidth="10" opacity="0.06"/>
+        <Path d="M0 210 H360M0 390 H360M125 0 V720M235 0 V720" stroke="#FFFFFF" strokeWidth="4" opacity="0.05"/>
+      </Svg>
+      <Animated.View style={{ opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) }, { translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
+        <View style={styles.splashLogo}><Logo size={122} scale={1.3} /></View>
+      </Animated.View>
+      <Animated.View style={{ alignItems: "center", opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
+        <View style={{ marginTop: 26 }}><Wordmark size={37} light /></View>
+        <Text style={[styles.splashTag, f(700)]}>{tr("tagline")}</Text>
+        <Svg width={228} height={52} viewBox="0 0 228 52" style={{ marginTop: 30 }}>
+          <Polyline points="14,40 14,22 76,22 76,12 152,12 152,30 202,30" fill="none" stroke={colors.sky} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+          <Circle cx="14" cy="42" r="7" fill={colors.sky}/><Circle cx="14" cy="42" r="3" fill={colors.deepNavy}/>
+          <Path d="M208 44c-8-9-8-20 0-20s8 11 0 20Z" fill={colors.orange}/>
+          <Circle cx="208" cy="31" r="3.6" fill="#fff"/>
+        </Svg>
+      </Animated.View>
+      <View style={styles.splashBottom}>
+        <View style={styles.loadTrack}>
+          <Animated.View style={[styles.loadBar, { width: bar.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }]} />
+        </View>
+        <Text style={[styles.splashPlace, f(700)]}>{tr("splashPlace")}</Text>
+      </View>
     </Pressable>
   );
 }
 
-export function LoginScreen({ onOtpSent }: { onOtpSent: (phone: string) => void }) {
-  const tr = useT(); const [phone, setPhone] = useState(""); const [error, setError] = useState("");
+// ---------- Login ----------
+function LoginMapPattern() {
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 380 520" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
+      <Rect x="0" y="0" width="380" height="520" fill={colors.loginBg}/>
+      <Path d="M0 90 H380M0 200 H380M0 320 H380M0 440 H380M75 0 V520M170 0 V520M268 0 V520M340 0 V520" stroke="#FFFFFF" strokeWidth="9" opacity="0.75"/>
+      <Path d="M0 145 H380M0 260 H380M122 0 V520M220 0 V520" stroke="#FFFFFF" strokeWidth="4" opacity="0.6"/>
+      <Polyline points="52,430 52,330 150,330 150,250 262,250 262,160 322,160" fill="none" stroke={colors.sky} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
+      <Circle cx="52" cy="436" r="15" fill={colors.sky}/><Circle cx="52" cy="436" r="6.5" fill="#fff"/>
+      <Circle cx="328" cy="160" r="15" fill={colors.sky}/><Circle cx="328" cy="160" r="6.5" fill="#fff"/>
+    </Svg>
+  );
+}
+export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) => void; driver?: boolean }) {
+  const tr = useT(); const f = useF(); const toast = useToast();
+  const [phone, setPhone] = useState("98765 43210");
+  const [error, setError] = useState("");
   const submit = async () => {
-    if (!/^[6-9]\d{9}$/.test(phone)) { setError(tr("invalidPhone")); return; }
-    await mockApi.sendOtp(phone); onOtpSent(phone);
+    const digits = phone.replace(/\D/g, "");
+    if (!/^[6-9]\d{9}$/.test(digits)) { setError(tr("invalidPhone")); return; }
+    await mockApi.sendOtp(digits);
+    toast(`OTP: 123456`);
+    onOtpSent(digits);
   };
   return (
-    <AuthShell>
+    <AuthShell bg={colors.loginBg}>
       {(keyboardOpen) => (
-      <>
-      <View style={[styles.loginTop, keyboardOpen && styles.loginTopCompact]}>
-        <MapPattern />
-        <Logo size={keyboardOpen ? 44 : 72} />
-        <Text style={styles.loginBrand}>VAHANA<Text style={{color:colors.orange}}>X</Text></Text>
-        <Text style={styles.muted}>{tr("tagline")}</Text>
-      </View>
-      <View style={styles.sheet}>
-        <View style={styles.sheetHead}><Text style={styles.h1}>{tr("letsStart")}</Text><LanguageToggle compact /></View>
-        <Text style={styles.muted}>{tr("loginSub")}</Text>
-        <View style={styles.phoneRow}>
-          <View style={styles.cc}><IndiaFlag /><Text style={styles.ccText}>+91</Text></View>
-          <TextInput style={styles.phoneInput} keyboardType="phone-pad" maxLength={10} value={phone} returnKeyType="done" onSubmitEditing={submit} autoComplete="tel" textContentType="telephoneNumber"
-            onChangeText={v => setPhone(v.replace(/\D/g,""))} placeholder={tr("phonePlaceholder")} placeholderTextColor={colors.muted} />
+        <View style={{ flex: 1 }}>
+          <LoginMapPattern />
+          <View style={[styles.loginBrand, keyboardOpen && { paddingTop: 10 }]}>
+            <Wordmark size={34} />
+            <Text style={[styles.loginTag, f(700)]}>{tr("tagline")}</Text>
+          </View>
+          <View style={{ flex: 1, minHeight: keyboardOpen ? 8 : 24 }} />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHead}>
+              <Text style={[styles.h2, f(800)]}>{tr("letsStart")}</Text>
+              <LanguageToggleButton />
+            </View>
+            <Text style={[styles.loginSub, f(600)]}>{driver ? tr("loginSubDriver") : tr("loginSub")}</Text>
+            <View style={styles.phoneRow}>
+              <View style={styles.cc}><IndiaFlag /><Text style={[styles.ccText, f(800)]}>+91</Text></View>
+              <TextInput style={[styles.phoneInput, f(700)]} keyboardType="phone-pad" maxLength={11} value={phone}
+                returnKeyType="done" onSubmitEditing={submit} autoComplete="tel" textContentType="telephoneNumber"
+                onChangeText={v => { const d = v.replace(/\D/g, "").slice(0, 10); setPhone(d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d); }}
+                placeholder={tr("phonePlaceholder")} placeholderTextColor={colors.placeholder} />
+            </View>
+            {error ? <Text style={[styles.error, f(600)]}>{error}</Text> : null}
+            <View style={{ marginTop: 18 }}><PrimaryButton label={tr("sendOtp")} onPress={submit} /></View>
+            <Text style={[styles.demoHint, f(600)]}>{tr("protoDemo")}</Text>
+          </View>
         </View>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <PrimaryButton label={tr("sendOtp")} onPress={submit} />
-      </View>
-      </>
       )}
     </AuthShell>
   );
 }
 
+// ---------- OTP ----------
 export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVerified: () => void; onBack: () => void }) {
-  const tr = useT(); const [digits, setDigits] = useState<string[]>(Array(6).fill("")); const [error,setError]=useState("");
-  const refs = useRef<(React.ElementRef<typeof TextInput>|null)[]>([]);
-  const setDigit = (i:number, v:string) => {
-    const d = v.replace(/\D/g,"").slice(-1); const next=[...digits]; next[i]=d; setDigits(next);
-    if (d && i<5) refs.current[i+1]?.focus();
+  const tr = useT(); const f = useF();
+  const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
+  const [error, setError] = useState("");
+  const refs = useRef<(React.ElementRef<typeof TextInput> | null)[]>([]);
+  const spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true }));
+    loop.start(); return () => loop.stop();
+  }, [spin]);
+  const setDigit = (i: number, v: string) => {
+    const clean = v.replace(/\D/g, "");
+    if (clean.length > 1) { // paste / autofill
+      const next = Array(6).fill("").map((_, j) => clean[j] ?? "");
+      setDigits(next);
+      refs.current[Math.min(5, clean.length)]?.focus();
+      return;
+    }
+    const next = [...digits]; next[i] = clean; setDigits(next);
+    if (clean && i < 5) refs.current[i + 1]?.focus();
   };
   const verify = async () => {
     if (digits.join("").length !== 6) { setError(tr("invalidOtp")); return; }
     await mockApi.verifyOtp(phone, digits.join("")); onVerified();
   };
+  const pretty = phone.length === 10 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone;
   return (
-    <AuthShell>
-      {(keyboardOpen) => (
-      <View style={[styles.sheetTop, keyboardOpen && styles.sheetTopCompact]}>
-        <Text style={styles.h1}>{tr("otpTitle")}</Text>
-        <Text style={styles.muted}>{tr("otpSentTo")} +91 {phone}  <Text style={styles.link} onPress={onBack}>{tr("change")}</Text></Text>
-        <View style={styles.otpRow}>
-          {digits.map((d,i)=>(
-            <TextInput key={i} ref={r=>{refs.current[i]=r;}} style={[styles.otpBox, i===0 && styles.otpActive]} value={d}
-              onChangeText={v=>setDigit(i,v)} keyboardType="number-pad" maxLength={1} textContentType="oneTimeCode" autoComplete="sms-otp" placeholder="0" placeholderTextColor="#B6C2D9" />
-          ))}
+    <AuthShell bg="#fff">
+      {() => (
+        <View style={styles.otpPage}>
+          <Text style={[styles.otpTitle, f(800)]}>{tr("otpTitle")}</Text>
+          <View style={styles.sentRow}>
+            <Text style={[styles.sentText, f(600)]}>{tr("otpSentTo")}</Text>
+            <IndiaFlag />
+            <Text style={[styles.sentNumber, f(700)]}>{pretty}</Text>
+            <Text style={[styles.changeLink, f(800)]} onPress={onBack}>{tr("change")}</Text>
+          </View>
+          <View style={styles.otpRow}>
+            {digits.map((d, i) => (
+              <TextInput key={i} ref={r => { refs.current[i] = r; }}
+                style={[styles.otpBox, i === 0 && styles.otpFirst, f(800)]} value={d}
+                onChangeText={v => setDigit(i, v)} keyboardType="number-pad" maxLength={6}
+                textContentType="oneTimeCode" autoComplete="sms-otp" placeholder="0" placeholderTextColor={colors.placeholder} />
+            ))}
+          </View>
+          <View style={styles.waitRow}>
+            <Animated.View style={[styles.spinner, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }]} />
+            <Text style={[styles.sentText, f(600)]}>{tr("waitingOtp")}</Text>
+          </View>
+          <Text style={[styles.otpHint, f(600)]}>{tr("demoOtpHint")}</Text>
+          {error ? <Text style={[styles.error, f(600)]}>{error}</Text> : null}
+          <Text style={[styles.resendLabel, f(800)]}>{tr("resendOtp")}</Text>
+          <View style={styles.resendRow}>
+            <Pressable style={[styles.resend, { borderColor: colors.whatsapp }]} onPress={() => mockApi.sendOtp(phone)}>
+              <Icon name="chat" size={18} color={colors.whatsapp} /><Text style={[styles.resendText, f(800), { color: colors.whatsapp }]}>WhatsApp</Text>
+            </Pressable>
+            <Pressable style={[styles.resend, { borderColor: colors.primary }]} onPress={() => mockApi.sendOtp(phone)}>
+              <Icon name="chat" size={18} color={colors.primary} /><Text style={[styles.resendText, f(800), { color: colors.primary }]}>SMS</Text>
+            </Pressable>
+          </View>
+          <View style={{ flex: 1, minHeight: 26 }} />
+          <PrimaryButton label={tr("verify")} onPress={verify} />
         </View>
-        <View style={styles.waitRow}><ActivityIndicator size="small" color={colors.primary} /><Text style={styles.muted}>{tr("waitingOtp")}</Text></View>
-        <Text style={styles.demo}>{tr("demoOtpHint")}</Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Text style={styles.resendLabel}>{tr("resendOtp")}</Text>
-        <View style={styles.row}>
-          <Pressable style={[styles.resend,{borderColor:"#16A34A"}]} onPress={()=>mockApi.sendOtp(phone)}><Icon name="message" size={18} color="#15803D" /><Text style={{color:"#15803D",fontWeight:"700"}}>WhatsApp</Text></Pressable>
-          <Pressable style={[styles.resend,{borderColor:colors.primary}]} onPress={()=>mockApi.sendOtp(phone)}><Icon name="message" size={18} color={colors.primary} /><Text style={{color:colors.primary,fontWeight:"700"}}>SMS</Text></Pressable>
-        </View>
-        <PrimaryButton label={tr("verify")} onPress={verify} />
-      </View>
       )}
     </AuthShell>
   );
 }
+
 const styles = StyleSheet.create({
-  splash:{flex:1,backgroundColor:colors.splash,alignItems:"center",justifyContent:"center",gap:14},
-  brand:{color:"#fff",fontSize:37,fontWeight:"800",letterSpacing:2}, splashTag:{color:"#C7D8F5",fontSize:15.5}, splashApp:{color:"#8FB0E8",fontSize:14},
-  route:{flexDirection:"row",alignItems:"center",marginTop:24}, dot:{width:12,height:12,borderRadius:6,backgroundColor:"#38BDF8"},
-  routeLine:{width:150,height:3,backgroundColor:"#38BDF8",opacity:0.7},
-  page:{flex:1,backgroundColor:"#DCECFB"},
-  scrollContent:{flexGrow:1},
-  fill:{flex:1},
-  loginTop:{alignItems:"center",paddingTop:64,gap:8,paddingBottom:28,overflow:"hidden"},
-  loginTopCompact:{paddingTop:20,gap:4},
-  loginBrand:{fontSize:34,fontWeight:"800",color:colors.navy,letterSpacing:1},
-  sheet:{marginTop:"auto",backgroundColor:"#fff",borderTopLeftRadius:26,borderTopRightRadius:26,padding:spacing.lg,gap:14,shadowColor:"#0A2A6B",shadowOpacity:0.10,shadowRadius:18,shadowOffset:{width:0,height:-4},elevation:6},
-  sheetTop:{marginTop:56,backgroundColor:"#fff",borderRadius:26,marginHorizontal:0,padding:spacing.lg,gap:14,flex:1},
-  sheetTopCompact:{marginTop:16},
-  h1:{fontSize:26,fontWeight:"800",color:colors.ink}, muted:{color:colors.muted,fontSize:15}, link:{color:colors.primary,fontWeight:"700"},
-  rowBetween:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"}, row:{flexDirection:"row",gap:12},
-  sheetHead:{gap:10}, waitRow:{flexDirection:"row",alignItems:"center",gap:8},
-  loadTrack:{width:136,height:5,borderRadius:3,backgroundColor:"rgba(255,255,255,0.22)",overflow:"hidden",marginTop:10},
-  loadBar:{height:5,borderRadius:3,backgroundColor:colors.orange},
-  phoneRow:{flexDirection:"row",gap:10}, cc:{flexDirection:"row",alignItems:"center",gap:8,backgroundColor:colors.background,borderRadius:14,paddingHorizontal:14,height:56,justifyContent:"center"},
-  ccText:{fontSize:17,fontWeight:"700",color:colors.ink},
-  phoneInput:{flex:1,backgroundColor:colors.background,borderRadius:14,paddingHorizontal:16,height:56,fontSize:18,color:colors.ink},
-  error:{color:colors.red}, otpRow:{flexDirection:"row",gap:8,width:"100%"},
-  otpBox:{flex:1,minWidth:0,height:58,backgroundColor:colors.background,borderRadius:14,borderWidth:1,borderColor:colors.border,textAlign:"center",fontSize:24,fontWeight:"700",color:colors.ink,padding:0},
-  otpActive:{borderColor:colors.primary,borderWidth:2}, demo:{color:colors.muted,fontSize:13},
-  resendLabel:{color:colors.muted,fontWeight:"700",fontSize:13,marginTop:8},
-  resend:{flexDirection:"row",alignItems:"center",gap:8,borderWidth:1.5,borderRadius:14,paddingHorizontal:18,paddingVertical:12,backgroundColor:"#fff"},
+  splash: { flex: 1, backgroundColor: colors.deepNavy, alignItems: "center", paddingHorizontal: 28, paddingTop: 36, paddingBottom: 30 },
+  splashLogo: { borderRadius: 30, shadowColor: "#000", shadowOpacity: 0.38, shadowRadius: 44, shadowOffset: { width: 0, height: 22 }, elevation: 12, marginTop: 90 },
+  splashTag: { color: "#BCD2F7", fontSize: 15.5, marginTop: 13 },
+  splashBottom: { marginTop: "auto", paddingTop: 44, alignItems: "center", gap: 15 },
+  loadTrack: { width: 136, height: 4, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.22)", overflow: "hidden" },
+  loadBar: { height: 4, borderRadius: 99, backgroundColor: colors.orange },
+  splashPlace: { color: "#8FB0E3", fontSize: 12.5, letterSpacing: 1, textTransform: "uppercase" },
+  loginBrand: { alignItems: "center", paddingTop: 26 },
+  loginTag: { color: colors.body, fontSize: 15, marginTop: 8 },
+  sheet: { backgroundColor: "#fff", borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 22, paddingTop: 24, paddingBottom: 22, shadowColor: colors.navy, shadowOpacity: 0.14, shadowRadius: 34, shadowOffset: { width: 0, height: -10 }, elevation: 10 },
+  sheetHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  h2: { fontSize: 26, color: colors.ink, letterSpacing: -0.5 },
+  loginSub: { color: colors.muted, fontSize: 14.5, lineHeight: 22, marginTop: 8, marginBottom: 18 },
+  phoneRow: { flexDirection: "row", gap: 10 },
+  cc: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.inputFill, borderRadius: 14, paddingHorizontal: 14, minHeight: 56 },
+  ccText: { fontSize: 16, color: colors.ink },
+  phoneInput: { flex: 1, backgroundColor: colors.inputFill, borderRadius: 14, paddingHorizontal: 16, minHeight: 56, fontSize: 18, letterSpacing: 1, color: colors.ink },
+  error: { color: colors.red, marginTop: 10, fontSize: 13.5 },
+  demoHint: { textAlign: "center", color: colors.muted2, fontSize: 13, marginTop: 14 },
+  otpPage: { flex: 1, backgroundColor: "#fff", paddingHorizontal: 18, paddingTop: 30, paddingBottom: 24 },
+  otpTitle: { fontSize: 27, color: colors.ink, letterSpacing: -0.5 },
+  sentRow: { flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap", marginTop: 10, marginBottom: 22 },
+  sentText: { color: colors.muted, fontSize: 15 },
+  sentNumber: { color: colors.body, fontSize: 15 },
+  changeLink: { color: colors.primary, fontSize: 15 },
+  otpRow: { flexDirection: "row", gap: 8 },
+  otpBox: { flex: 1, minWidth: 0, height: 58, backgroundColor: colors.inputFill, borderRadius: 14, borderWidth: 1.5, borderColor: "transparent", textAlign: "center", fontSize: 24, color: colors.ink, padding: 0 },
+  otpFirst: { borderColor: colors.primary, backgroundColor: "#fff" },
+  waitRow: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 16 },
+  spinner: { width: 16, height: 16, borderRadius: 8, borderWidth: 2.5, borderColor: "#C9D9F8", borderTopColor: colors.primary },
+  otpHint: { color: colors.muted2, fontSize: 13.5, marginTop: 12 },
+  resendLabel: { color: colors.muted, fontSize: 12, letterSpacing: 1, marginTop: 34, marginBottom: 12 },
+  resendRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
+  resend: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 22, paddingVertical: 13, backgroundColor: "#fff" },
+  resendText: { fontSize: 15 },
 });

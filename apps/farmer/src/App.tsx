@@ -1,84 +1,95 @@
 import React, { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { DEMO_PLACES, colors, recommendVehicle, type Booking, type Language, type StringKey } from "@vahanax/shared";
-import { Icon, LangContext, useT, type IconName } from "./components/ui";
+import { useFonts } from "expo-font";
+import { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from "@expo-google-fonts/manrope";
+import { NotoSansTelugu_500Medium, NotoSansTelugu_600SemiBold, NotoSansTelugu_700Bold, NotoSansTelugu_800ExtraBold } from "@expo-google-fonts/noto-sans-telugu";
+import { DEMO_PLACES, colors, type Language } from "@vahanax/shared";
+import { BottomNav, LangContext, ToastProvider, useT, useToast } from "./components/ui";
 import { LoginScreen, OtpScreen, SplashScreen } from "./screens/AuthScreens";
 import { HomeScreen, LoadScreen, ReviewScreen, RouteScreen, VehicleScreen } from "./screens/BookingScreens";
-import { AccountScreen, BookingsScreen, FindingDriverScreen, PaymentsScreen, TrackingScreen, WalletScreen } from "./screens/TripScreens";
+import { AccountScreen, AssignedScreen, BookingsScreen, CompleteScreen, FindingScreen, PaymentsScreen, TrackingScreen, WalletScreen } from "./screens/TripScreens";
 import { mockApi } from "./services/mockApi";
 import type { BookingDraft, FarmerScreen } from "./types";
 
+// Prototype defaults: Kaikalur -> Gudivada, paddy 1 tonne, now, loading help on, mini truck, UPI.
 const initialDraft: BookingDraft = {
-  serviceType: "within_district", pickup: DEMO_PLACES[2], drop: null,
-  goodsType: "paddy", weightKg: 1000, vehicleType: recommendVehicle(1000),
-  loadingHelp: false, paymentMethod: "cash",
+  serviceType: "within_district",
+  pickup: DEMO_PLACES[0], drop: DEMO_PLACES[1], stop: null,
+  goodsType: "paddy", weightKg: 1000, vehicleType: "mini_truck",
+  loadingHelp: true, paymentMethod: "upi", when: "now",
 };
-const TABS: { key: FarmerScreen; icon: IconName; label: StringKey }[] = [
-  { key:"home", icon:"home", label:"home" }, { key:"bookings", icon:"bookings", label:"bookings" },
-  { key:"wallet", icon:"wallet", label:"wallet" }, { key:"payments", icon:"payments", label:"payments" },
-  { key:"account", icon:"account", label:"account" },
-];
+const TAB_SCREENS: FarmerScreen[] = ["home", "bookings", "wallet", "payments", "account"];
 
 export default function App() {
   const [lang, setLang] = useState<Language>("te");
+  const [fontsLoaded] = useFonts({
+    Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold,
+    NotoSansTelugu_500Medium, NotoSansTelugu_600SemiBold, NotoSansTelugu_700Bold, NotoSansTelugu_800ExtraBold,
+  });
+  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.deepNavy }} />;
   return (
     <LangContext.Provider value={{ lang, setLang }}>
-      <StatusBar style="dark" />
-      <FarmerApp />
+      <ToastProvider>
+        <FarmerApp />
+      </ToastProvider>
     </LangContext.Provider>
   );
 }
 
 function FarmerApp() {
-  const tr = useT();
+  const tr = useT(); const toast = useToast();
   const [screen, setScreen] = useState<FarmerScreen>("splash");
   const [phone, setPhone] = useState("");
   const [draft, setDraft] = useState<BookingDraft>(initialDraft);
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [bookings, setBookings] = useState<Booking[]>([]);
   const go = useCallback((s: FarmerScreen) => setScreen(s), []);
 
   const book = async () => {
-    if (!draft.drop) return;
-    const created = await mockApi.createBooking({ ...draft, drop: draft.drop });
-    setBooking(created); setBookings(await mockApi.listBookings()); setScreen("finding");
+    await mockApi.createBooking({
+      serviceType: draft.serviceType, pickup: draft.pickup, drop: draft.drop,
+      goodsType: draft.goodsType, weightKg: draft.weightKg, vehicleType: draft.vehicleType,
+      loadingHelp: draft.loadingHelp, paymentMethod: draft.paymentMethod, when: draft.when,
+    });
+    go("finding");
   };
-  const showTabs = ["home","bookings","wallet","payments","account"].includes(screen);
+  const bg = screen === "splash" ? colors.deepNavy
+    : screen === "login" ? colors.loginBg
+    : screen === "otp" || screen === "finding" ? "#fff"
+    : screen === "home" || screen === "vehicle" ? colors.homeBg
+    : screen === "route" || screen === "load" || screen === "review" ? colors.background
+    : colors.scrollBg;
+  const showTabs = TAB_SCREENS.includes(screen);
 
   return (
-    <SafeAreaView style={styles.root}>
-      {screen==="splash" && <SplashScreen appLabel={tr("farmerApp")} onDone={() => go("login")} />}
-      {screen==="login" && <LoginScreen onOtpSent={p => { setPhone(p); go("otp"); }} />}
-      {screen==="otp" && <OtpScreen phone={phone} onBack={() => go("login")} onVerified={() => go("home")} />}
-      {screen==="home" && <HomeScreen draft={draft} setDraft={setDraft} go={go} />}
-      {screen==="route" && <RouteScreen draft={draft} setDraft={setDraft} go={go} back={() => go("home")} />}
-      {screen==="load" && <LoadScreen draft={draft} setDraft={setDraft} go={go} back={() => go("route")} />}
-      {screen==="vehicle" && <VehicleScreen draft={draft} setDraft={setDraft} go={go} back={() => go("load")} />}
-      {screen==="review" && <ReviewScreen draft={draft} setDraft={setDraft} go={go} back={() => go("vehicle")} onBook={book} />}
-      {screen==="finding" && booking && <FindingDriverScreen booking={booking} onAssigned={() => go("tracking")}
-        onCancel={async () => { await mockApi.cancelBooking(booking.id); go("home"); }} />}
-      {screen==="tracking" && booking && <TrackingScreen booking={booking} onDone={() => go("bookings")} />}
-      {screen==="bookings" && <BookingsScreen bookings={bookings} go={go} />}
-      {screen==="wallet" && <WalletScreen />}
-      {screen==="payments" && <PaymentsScreen />}
-      {screen==="account" && <AccountScreen phone={phone} onLogout={() => go("splash")} />}
+    <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={["top", "left", "right"]}>
+      <StatusBar style={screen === "splash" ? "light" : "dark"} />
+      {screen === "splash" && <SplashScreen onDone={() => go("login")} />}
+      {screen === "login" && <LoginScreen onOtpSent={p => { setPhone(p); go("otp"); }} />}
+      {screen === "otp" && <OtpScreen phone={phone} onBack={() => go("login")}
+        onVerified={() => { toast(tr("welcomeToast")); go("home"); }} />}
+      {screen === "home" && <HomeScreen draft={draft} setDraft={setDraft} go={go} />}
+      {screen === "route" && <RouteScreen draft={draft} setDraft={setDraft} go={go} back={() => go("home")} />}
+      {screen === "load" && <LoadScreen draft={draft} setDraft={setDraft} go={go} back={() => go("route")} />}
+      {screen === "vehicle" && <VehicleScreen draft={draft} setDraft={setDraft} go={go} back={() => go("load")} />}
+      {screen === "review" && <ReviewScreen draft={draft} setDraft={setDraft} go={go} back={() => go("vehicle")} onBook={book} />}
+      {screen === "finding" && <FindingScreen draft={draft} onCancel={() => go("home")} onFound={() => go("assigned")} />}
+      {screen === "assigned" && <AssignedScreen draft={draft} go={go} />}
+      {screen === "tracking" && <TrackingScreen draft={draft} go={go} />}
+      {screen === "complete" && <CompleteScreen draft={draft} go={go} />}
+      {screen === "bookings" && <BookingsScreen draft={draft} go={go} />}
+      {screen === "wallet" && <WalletScreen go={go} />}
+      {screen === "payments" && <PaymentsScreen draft={draft} setDraft={setDraft} />}
+      {screen === "account" && <AccountScreen go={go} onLogout={() => go("splash")} />}
       {showTabs && (
-        <View style={styles.tabBar}>
-          {TABS.map(tab => (
-            <Pressable key={tab.key} style={styles.tab} onPress={() => go(tab.key)}>
-              <View style={[styles.tabIconWrap, screen===tab.key && styles.tabIconOn]}><Icon name={tab.icon} size={21} color={screen===tab.key?colors.primary:colors.faint} /></View>
-              <Text style={[styles.tabLabel, screen===tab.key && styles.tabOn]}>{tr(tab.label)}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <BottomNav active={screen} onSelect={k => go(k as FarmerScreen)} tabs={[
+          { key: "home", icon: "home", label: tr("home") },
+          { key: "bookings", icon: "box", label: tr("bookings") },
+          { key: "wallet", icon: "pin", label: tr("wallet") },
+          { key: "payments", icon: "wallet", label: tr("payments") },
+          { key: "account", icon: "user", label: tr("account") },
+        ]} />
       )}
     </SafeAreaView>
   );
 }
-const styles = StyleSheet.create({
-  root:{flex:1,backgroundColor:colors.background},
-  tabBar:{flexDirection:"row",backgroundColor:"#fff",paddingTop:8,paddingBottom:10,shadowColor:"#0A2A6B",shadowOpacity:0.10,shadowRadius:14,shadowOffset:{width:0,height:-4},elevation:8},
-  tab:{flex:1,alignItems:"center",gap:2}, tabIconWrap:{paddingTop:5,borderTopWidth:3,borderTopColor:"transparent",paddingHorizontal:10}, tabIconOn:{borderTopColor:colors.primary}, tabLabel:{fontSize:11,color:colors.faint}, tabOn:{color:colors.primary,fontWeight:"700"},
-});
