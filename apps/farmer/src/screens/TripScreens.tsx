@@ -95,7 +95,7 @@ export function AssignedScreen({ draft, go }: any) {
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <AppHead title={tr("driverFound")} sub={tr("bookingConfirmed")} step={3} steps={4} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={210} progress={0.12} />
+        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={210} progress={0.12} />
         <View style={styles.pad}>
           <Card style={{ borderRadius: 18 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
@@ -163,7 +163,7 @@ export function TrackingScreen({ draft, go }: any) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={252} progress={progress / 100} />
+        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={252} progress={progress / 100} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>

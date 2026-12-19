@@ -171,7 +171,7 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
           {stopRow(draft.drop, "drop")}
         </View>
         <View style={styles.mapCard}>
-          <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={260} showVehicle={false} />
+          <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={260} showVehicle={false} />
         </View>
       </ScrollView>
       <View style={styles.footer}><PrimaryButton label={tr("continue")} onPress={() => go("load")} /></View>
@@ -290,7 +290,7 @@ export function VehicleScreen({ draft, setDraft, go, back }: any) {
       <AppHead title={tr("vehicleSelect")} sub={`${tr(`goods_${draft.goodsType}` as StringKey)} · ${weightLabel(lang, draft.weightKg)}`}
         onBack={back} step={2} steps={4} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={150} showVehicle={false} />
+        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={150} showVehicle={false} />
         <View style={styles.vehicleSheet}>
           <View style={styles.grip} />
           <Text style={[styles.vehSection, f(800)]}>{tr("recommended")}</Text>

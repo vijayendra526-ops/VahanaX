@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Image, Pressable, StyleSheet, Text, View, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, Polyline, Rect, Stop, Text as SvgText } from "react-native-svg";
-import { colors, fonts, t, type Language, type Place, type StringKey } from "@vahanax/shared";
+import { colors, DEMO_PLACES, fonts, t, type Language, type Place, type StringKey } from "@vahanax/shared";
+import { RealMap } from "./RealMap";
 
 export const LangContext = React.createContext<{ lang: Language; setLang: (l: Language) => void }>({ lang: "te", setLang: () => {} });
 export function useLang() { return React.useContext(LangContext); }
@@ -348,7 +349,7 @@ export function LanguageToggleButton() {
   );
 }
 
-// ---------- Mock map (prototype mapSVG, viewBox 360x280) ----------
+// ---------- Map: Porter-like real OSM map, illustrated prototype map as fallback ----------
 const ROUTE: [number, number][] = [[70, 226], [112, 192], [142, 206], [186, 158], [232, 146], [288, 96]];
 function routePoint(progress: number): [number, number] {
   const total = ROUTE.length - 1;
@@ -357,7 +358,24 @@ function routePoint(progress: number): [number, number] {
   return [ROUTE[seg][0] + (ROUTE[seg + 1][0] - ROUTE[seg][0]) * frac,
           ROUTE[seg][1] + (ROUTE[seg + 1][1] - ROUTE[seg][1]) * frac];
 }
-export function MockMap({ pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0 }:
+export function MockMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0 }:
+  { pickup?: Place; drop?: Place; pickupLabel: string; dropLabel: string; progress?: number; height?: number; showVehicle?: boolean; radiusTop?: number }) {
+  const from = pickup ?? DEMO_PLACES.find(pl => pl.name === pickupLabel);
+  const to = drop ?? DEMO_PLACES.find(pl => pl.name === dropLabel);
+  const illustrated = (
+    <IllustratedMap pickupLabel={pickupLabel} dropLabel={dropLabel} progress={progress}
+      height={height} showVehicle={showVehicle} radiusTop={radiusTop} />
+  );
+  if (!from || !to || from.id === to.id) return illustrated;
+  return (
+    <RealMap pickup={from} drop={to} pickupLabel={pickupLabel} dropLabel={dropLabel}
+      progress={progress} height={height} showVehicle={showVehicle} radiusTop={radiusTop}
+      fallback={illustrated} />
+  );
+}
+
+/** Original illustrated prototype map (viewBox 360x280) — fallback only. */
+function IllustratedMap({ pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0 }:
   { pickupLabel: string; dropLabel: string; progress?: number; height?: number; showVehicle?: boolean; radiusTop?: number }) {
   const tr = useT();
   const points = ROUTE.map(p => p.join(",")).join(" ");

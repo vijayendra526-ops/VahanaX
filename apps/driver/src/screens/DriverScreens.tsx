@@ -190,7 +190,7 @@ export function PickupScreen({ request, onArrived, onStartTrip }: { request: Boo
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickupLabel={request.pickup.name} dropLabel={request.drop.name} height={176} progress={0.1} />
+        <MockMap pickup={request.pickup} drop={request.drop} pickupLabel={request.pickup.name} dropLabel={request.drop.name} height={176} progress={0.1} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -273,7 +273,7 @@ export function DriverTripScreen({ request, onComplete }: { request: Booking; on
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickupLabel={request.pickup.name} dropLabel={request.drop.name} height={252} progress={progress / 100} />
+        <MockMap pickup={request.pickup} drop={request.drop} pickupLabel={request.pickup.name} dropLabel={request.drop.name} height={252} progress={progress / 100} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>

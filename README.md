@@ -51,7 +51,7 @@ After `git pull`, run `npm install` again — font packages were added
 | Vehicle recommendation by weight | ✅ Built |
 | OTP SMS | 🟡 Mock — needs Supabase Phone auth + SMS provider (Twilio/MSG91) |
 | Booking/driver matching, live tracking | 🟡 Mock timers — schema + RLS ready in `backend/` |
-| Maps | 🟡 Placeholder — needs Google Maps API key + `react-native-maps` |
+| Maps | ✅ Real map (`react-native-maps` + free OpenStreetMap tiles, OSRM road route, Porter-style pins/route/bottom sheet). Google Maps later for Places/search quality; standalone Android build will need a Maps API key for the native base map |
 | Payments | 🟡 Cash/UPI selector only — Razorpay later |
 | Commission | ⚠️ Open decision — `rate_config.commission_percent` is NULL on purpose |
 
@@ -64,7 +64,7 @@ Pickup ₹300 + ₹28/km · Medium truck ₹625 + ₹35/km · Large truck ₹999
 
 1. Create a Supabase project and run the migration (see `SETUP-SUNDAY.md`).
 2. Pick an OTP/SMS provider and enable Supabase Phone auth.
-3. Get a Google Maps API key for places + live map.
+3. Later: Google Maps API key for Places/search (map view already runs free on OpenStreetMap).
 4. Decide the commission model with Sripavan, then set it in `rate_config`.
 5. Razorpay account for UPI payments.
 6. EAS Build for Play Store / App Store releases.

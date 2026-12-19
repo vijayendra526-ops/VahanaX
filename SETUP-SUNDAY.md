@@ -124,7 +124,14 @@ booking status changes, farmer ki driver-assigned avvadam.
 assigned driver real details chupinchadam, live location tracking map
 meeda, Google Places.
 
-## Step 6 — Google Maps key (taruvata, 15 min)
+## Step 6 — Maps: ippudu free OpenStreetMap, Google taruvata
+
+Map view ippudu `react-native-maps` + OpenStreetMap tiles tho real map
+chupistundi (Porter-style pins, route line, bottom sheet alage) — key
+avasaram ledu, Expo Go lo pani chestundi. `git pull` taruvata
+`npm install` cheyandi (kotha dependency vachindi).
+
+Google Maps key (taruvata, Places/search quality kosam, 15 min):
 
 1. https://console.cloud.google.com → new project `vahanax`.
 2. **APIs & Services → Library**: Maps SDK for Android, Maps SDK for iOS,
