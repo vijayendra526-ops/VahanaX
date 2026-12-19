@@ -63,9 +63,11 @@ export function RegistrationScreen({ onDone }: { onDone: () => void }) {
 }
 
 // ---------------- Driver home ----------------
-export function DriverHomeScreen({ online, setOnline, go }: { online: boolean; setOnline: (v: boolean) => void; go: (s: any) => void }) {
+export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: boolean; setOnline: (v: boolean) => Promise<boolean>; onNewRequest: () => void }) {
   const tr = useT(); const f = useF(); const toast = useToast();
-  const toggle = (v: boolean) => { setOnline(v); toast(v ? tr("onlineToast") : tr("offlineToast")); };
+  // Toasts live in App's setOnline (mock: online/offline toast as before;
+  // supabase: only after the backend confirms, or "no requests yet").
+  const toggle = (v: boolean) => { void setOnline(v); };
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
@@ -98,7 +100,7 @@ export function DriverHomeScreen({ online, setOnline, go }: { online: boolean; s
             <Stat value="4.8 ★" label={tr("statRating")} />
           </View>
           {online ? (
-            <PrimaryButton label={tr("newRequestCta")} onPress={() => go("request")} />
+            <PrimaryButton label={tr("newRequestCta")} onPress={onNewRequest} />
           ) : (
             <Text style={[styles.offlineHint, f(600)]}>{tr("offlineHint")}</Text>
           )}
@@ -125,7 +127,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 // ---------------- New request ----------------
-export function RequestScreen({ request, onAccept, onReject }: { request: Booking; onAccept: () => void; onReject: () => void }) {
+export function RequestScreen({ request, onAccept, onReject }: { request: Booking; onAccept: () => Promise<boolean>; onReject: () => Promise<boolean> }) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const tripFare = request.fare.total;
   const earn = driverEarnings(tripFare);
@@ -164,9 +166,9 @@ export function RequestScreen({ request, onAccept, onReject }: { request: Bookin
       </ScrollView>
       <View style={[styles.footer, { flexDirection: "row", gap: 12 }]}>
         <GhostButton label={tr("reject")} style={{ flex: 1 }}
-          onPress={() => { toast(tr("rejectToast")); onReject(); }} />
+          onPress={async () => { if (await onReject()) toast(tr("rejectToast")); }} />
         <PrimaryButton label={tr("accept")} style={{ flex: 1.6 }}
-          onPress={() => { toast(tr("acceptToast")); onAccept(); }} />
+          onPress={async () => { if (await onAccept()) toast(tr("acceptToast")); }} />
       </View>
     </View>
   );
@@ -182,7 +184,7 @@ function Meta({ label, value }: { label: string; value: string }) {
 }
 
 // ---------------- Pickup ----------------
-export function PickupScreen({ request, onStartTrip }: { request: Booking; onStartTrip: () => void }) {
+export function PickupScreen({ request, onArrived, onStartTrip }: { request: Booking; onArrived: () => Promise<boolean>; onStartTrip: () => Promise<boolean> }) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const [arrived, setArrived] = useState(false);
   return (
@@ -234,13 +236,13 @@ export function PickupScreen({ request, onStartTrip }: { request: Booking; onSta
                 <Text style={[styles.otpCode, f(800)]}>{TRIP_OTP}</Text>
               </View>
               <View style={{ marginTop: 14 }}>
-                <PrimaryButton label={tr("confirmOtpStart")} onPress={onStartTrip} />
+                <PrimaryButton label={tr("confirmOtpStart")} onPress={() => { void onStartTrip(); }} />
               </View>
             </>
           ) : (
             <View style={{ marginTop: 16 }}>
               <PrimaryButton label={tr("arrivedPickup")}
-                onPress={() => { setArrived(true); toast(tr("arrivedToast")); }} />
+                onPress={async () => { if (await onArrived()) { setArrived(true); toast(tr("arrivedToast")); } }} />
             </View>
           )}
         </View>

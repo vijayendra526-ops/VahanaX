@@ -2,18 +2,53 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { colors, estimateFare, formatRupees, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type StringKey } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
-import { DEMO_DRIVER, TRIP_OTP } from "../services/mockApi";
+import { DEMO_DRIVER, TRIP_OTP, api } from "../services/mockApi";
 
 // ---------------- Finding driver ----------------
-export function FindingScreen({ draft, onCancel, onFound }: any) {
+// Mock mode: exact approved demo — driver "found" after 3.2s.
+// Supabase mode: wait until a real driver accepts this booking (status
+// leaves "requested": accepted/arriving_pickup/loading/on_the_way/
+// delivered). Realtime subscription plus a slow poll as a safety net in
+// case an update is missed; after 60s with no driver we say so and keep
+// waiting — never fake-found. Cancel goes through api.cancelBooking in App.
+export function FindingScreen({ draft, booking, onCancel, onFound }: any) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const pulse = useRef(new Animated.Value(0)).current;
   const foundRef = useRef(false);
   useEffect(() => {
     const loop = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1800, easing: Easing.out(Easing.ease), useNativeDriver: true }));
     loop.start();
-    const id = setTimeout(() => { if (!foundRef.current) { foundRef.current = true; toast(tr("driverFoundToast")); onFound(); } }, 3200);
-    return () => { loop.stop(); clearTimeout(id); };
+    const found = (b?: any) => {
+      if (foundRef.current) return;
+      foundRef.current = true;
+      toast(tr("driverFoundToast"));
+      onFound(b);
+    };
+    if (api.mode !== "supabase" || !booking) {
+      const id = setTimeout(() => found(), 3200);
+      return () => { loop.stop(); clearTimeout(id); };
+    }
+    const check = (b: any) => {
+      if (!b || b.id !== booking.id || foundRef.current) return;
+      if (b.status === "cancelled") {
+        foundRef.current = true;
+        toast(tr("actionFailedToast"));
+        onCancel();
+      } else if (b.status !== "requested") {
+        found(b);
+      }
+    };
+    check(booking); // already accepted before this screen mounted
+    const unsubscribe = api.subscribeBooking(booking.id, check);
+    const poll = setInterval(() => {
+      api.listBookings()
+        .then(list => check(list.find((b: any) => b.id === booking.id)))
+        .catch(() => undefined); // transient poll failure: realtime still live
+    }, 8000);
+    const slow = setTimeout(() => {
+      if (!foundRef.current) toast(tr("stillFindingDriver"));
+    }, 60000);
+    return () => { loop.stop(); unsubscribe(); clearInterval(poll); clearTimeout(slow); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const ring = (delay: number) => (

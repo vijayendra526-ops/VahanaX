@@ -20,8 +20,8 @@ export const mockApi = api;
 /**
  * Demo request matches the prototype: Kaikalur -> Gudivada, paddy 1 tonne,
  * mini truck, loading help on, UPI. Trip fare Rs.1,101 before launch discount.
- * TODO(Sunday): drive the request screen from api.subscribeIncomingRequests()
- * / api.incomingRequest() once a real farmer booking exists.
+ * Mock mode only: in supabase mode App.tsx replaces this with the real
+ * farmer booking from api.incomingRequest() / api.subscribeIncomingRequests().
  */
 export const DEMO_REQUEST: Booking = (() => {
   const pickup = DEMO_PLACES[0], drop = DEMO_PLACES[1];

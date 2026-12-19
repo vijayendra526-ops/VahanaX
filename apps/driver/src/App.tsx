@@ -1,15 +1,15 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from "@expo-google-fonts/manrope";
 import { NotoSansTelugu_500Medium, NotoSansTelugu_600SemiBold, NotoSansTelugu_700Bold, NotoSansTelugu_800ExtraBold } from "@expo-google-fonts/noto-sans-telugu";
-import { colors, type Language } from "@vahanax/shared";
-import { BottomNav, LangContext, ToastProvider, useT } from "./components/ui";
+import { colors, type Booking, type BookingStatus, type Language } from "@vahanax/shared";
+import { BottomNav, LangContext, ToastProvider, useT, useToast } from "./components/ui";
 import { LoginScreen, OtpScreen, SplashScreen } from "./screens/AuthScreens";
 import { DriverAccountScreen, DriverCompleteScreen, DriverHomeScreen, DriverTripScreen, EarningsScreen, PickupScreen, RegistrationScreen, RequestScreen } from "./screens/DriverScreens";
-import { DEMO_REQUEST, mockApi } from "./services/mockApi";
+import { DEMO_REQUEST, api, mockApi } from "./services/mockApi";
 
 type Screen = "splash" | "login" | "otp" | "registration" | "home" | "request" | "pickup" | "trip" | "complete" | "earnings" | "account";
 const TAB_SCREENS: Screen[] = ["home", "earnings", "account"];
@@ -31,12 +31,132 @@ export default function App() {
 }
 
 function DriverApp() {
-  const tr = useT();
+  const tr = useT(); const toast = useToast();
   const [screen, setScreen] = useState<Screen>("splash");
   const [phone, setPhone] = useState("");
   const [online, setOnlineState] = useState(false);
+  // Current request shown on request/pickup/trip/complete. Mock mode always
+  // keeps DEMO_REQUEST (approved demo); supabase mode replaces it with the
+  // real farmer booking fetched/subscribed below.
+  const [request, setRequest] = useState<Booking>(DEMO_REQUEST);
+  // Remount key so a failed "delivered" update can be retried from the trip
+  // screen (progress restarts; driver fast-forwards again). Mock never bumps.
+  const [tripKey, setTripKey] = useState(0);
   const go = useCallback((s: Screen) => setScreen(s), []);
-  const setOnline = (v: boolean) => { setOnlineState(v); mockApi.setOnline(v); };
+  const screenRef = useRef(screen); screenRef.current = screen;
+  const busyRef = useRef(false);
+  const supabase = api.mode === "supabase";
+
+  const showRequest = useCallback((b: Booking) => { setRequest(b); go("request"); }, [go]);
+
+  // Supabase: while online, a new farmer booking opens the request screen
+  // (from a tab screen only — never hijack an in-progress request/trip).
+  useEffect(() => {
+    if (!supabase || !online) return;
+    return api.subscribeIncomingRequests(b => {
+      if (TAB_SCREENS.includes(screenRef.current)) showRequest(b);
+    });
+  }, [supabase, online, showRequest]);
+
+  /** Fetch the oldest open request. Returns true if one was shown. */
+  const fetchRequest = async (): Promise<boolean> => {
+    const incoming = await api.incomingRequest();
+    if (!incoming) return false;
+    showRequest(incoming);
+    return true;
+  };
+
+  const setOnline = async (v: boolean): Promise<boolean> => {
+    if (!supabase) {
+      // Mock: exactly the approved demo behaviour.
+      setOnlineState(v); mockApi.setOnline(v);
+      toast(v ? tr("onlineToast") : tr("offlineToast"));
+      return true;
+    }
+    try {
+      // Await first: RLS only lets online drivers see open requests.
+      await api.setOnline(v);
+    } catch {
+      toast(tr("actionFailedToast"));
+      return false;
+    }
+    setOnlineState(v);
+    if (!v) { toast(tr("offlineToast")); return true; }
+    try {
+      if (!(await fetchRequest())) toast(tr("noRequestsYet"));
+    } catch {
+      toast(tr("actionFailedToast"));
+    }
+    return true;
+  };
+
+  /** New-request CTA on driver home. */
+  const openRequest = async () => {
+    if (!supabase) { go("request"); return; } // mock: DEMO_REQUEST, as before
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      if (!(await fetchRequest())) toast(tr("noRequestsYet")); // stay on home
+    } catch {
+      toast(tr("actionFailedToast")); // stay on home
+    } finally {
+      busyRef.current = false;
+    }
+  };
+
+  const respond = async (accept: boolean): Promise<boolean> => {
+    if (!supabase) {
+      mockApi.respondToRequest(request.id, accept);
+      go(accept ? "pickup" : "home");
+      return true;
+    }
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    try {
+      await api.respondToRequest(request.id, accept);
+      if (accept) {
+        setRequest({ ...request, status: "accepted" });
+        go("pickup");
+      } else {
+        setRequest(DEMO_REQUEST);
+        go("home");
+      }
+      return true;
+    } catch {
+      toast(tr("actionFailedToast")); // stay on the request screen
+      return false;
+    } finally {
+      busyRef.current = false;
+    }
+  };
+
+  /** Trip status transitions (supabase only; mock screens drive themselves). */
+  const advanceTrip = async (status: BookingStatus, next: Screen): Promise<boolean> => {
+    if (!supabase) { go(next); return true; }
+    try {
+      await api.updateTripStatus(request.id, status);
+      setRequest({ ...request, status });
+      go(next);
+      return true;
+    } catch {
+      toast(tr("actionFailedToast")); // stay on the current screen
+      return false;
+    }
+  };
+  const arrivedAtPickup = async (): Promise<boolean> => {
+    if (!supabase) return true;
+    try {
+      await api.updateTripStatus(request.id, "loading");
+      setRequest({ ...request, status: "loading" });
+      return true;
+    } catch {
+      toast(tr("actionFailedToast"));
+      return false;
+    }
+  };
+  const completeTrip = async () => {
+    if (!(await advanceTrip("delivered", "complete"))) setTripKey(k => k + 1);
+  };
 
   const bg = screen === "splash" ? colors.deepNavy
     : screen === "login" ? colors.loginBg
@@ -51,15 +171,21 @@ function DriverApp() {
       {screen === "login" && <LoginScreen driver onOtpSent={p => { setPhone(p); go("otp"); }} />}
       {screen === "otp" && <OtpScreen phone={phone} onBack={() => go("login")} onVerified={() => go("registration")} />}
       {screen === "registration" && <RegistrationScreen onDone={() => go("home")} />}
-      {screen === "home" && <DriverHomeScreen online={online} setOnline={setOnline} go={go} />}
-      {screen === "request" && <RequestScreen request={DEMO_REQUEST}
-        onAccept={() => { mockApi.respondToRequest(DEMO_REQUEST.id, true); go("pickup"); }}
-        onReject={() => { mockApi.respondToRequest(DEMO_REQUEST.id, false); go("home"); }} />}
-      {screen === "pickup" && <PickupScreen request={DEMO_REQUEST} onStartTrip={() => go("trip")} />}
-      {screen === "trip" && <DriverTripScreen request={DEMO_REQUEST} onComplete={() => go("complete")} />}
-      {screen === "complete" && <DriverCompleteScreen request={DEMO_REQUEST} go={go} />}
+      {screen === "home" && <DriverHomeScreen online={online} setOnline={setOnline} onNewRequest={openRequest} />}
+      {screen === "request" && <RequestScreen request={request}
+        onAccept={() => respond(true)}
+        onReject={() => respond(false)} />}
+      {screen === "pickup" && <PickupScreen request={request} onArrived={arrivedAtPickup}
+        onStartTrip={() => advanceTrip("on_the_way", "trip")} />}
+      {screen === "trip" && <DriverTripScreen key={tripKey} request={request} onComplete={completeTrip} />}
+      {screen === "complete" && <DriverCompleteScreen request={request} go={go} />}
       {screen === "earnings" && <EarningsScreen />}
-      {screen === "account" && <DriverAccountScreen onLogout={() => { setOnlineState(false); go("splash"); }} />}
+      {screen === "account" && <DriverAccountScreen onLogout={() => {
+        // Best-effort: don't keep receiving requests after logout. Failure
+        // only leaves is_online true in the DB until the next toggle.
+        if (supabase && online) { void api.setOnline(false).catch(() => undefined); }
+        setOnlineState(false); setRequest(DEMO_REQUEST); go("splash");
+      }} />}
       {showTabs && (
         <BottomNav active={screen} onSelect={k => go(k as Screen)} tabs={[
           { key: "home", icon: "home", label: tr("home") },
