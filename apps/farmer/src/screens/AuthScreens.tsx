@@ -6,25 +6,25 @@ import { Icon, IndiaFlag, LanguageToggleButton, Logo, PrimaryButton, Wordmark, u
 import { mockApi } from "../services/mockApi";
 
 function useKeyboardOpen(scrollRef: React.RefObject<React.ElementRef<typeof ScrollView> | null>) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false); const [kbHeight, setKbHeight] = useState(0);
   useEffect(() => {
     const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
     const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const show = Keyboard.addListener(showEvent, () => {
-      setOpen(true);
+    const show = Keyboard.addListener(showEvent, (e) => {
+      setOpen(true); setKbHeight(e.endCoordinates?.height ?? 0);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     });
-    const hide = Keyboard.addListener(hideEvent, () => setOpen(false));
+    const hide = Keyboard.addListener(hideEvent, () => { setOpen(false); setKbHeight(0); });
     return () => { show.remove(); hide.remove(); };
   }, [scrollRef]);
-  return open;
+  return { open, kbHeight };
 }
 function AuthShell({ children, bg }: { children: (keyboardOpen: boolean) => React.ReactNode; bg: string }) {
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
-  const keyboardOpen = useKeyboardOpen(scrollRef);
+  const { open: keyboardOpen, kbHeight } = useKeyboardOpen(scrollRef);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: bg }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}
+      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingBottom: kbHeight }}
         keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         showsVerticalScrollIndicator={false} bounces={false}>
         <Pressable style={{ flex: 1 }} onPress={Keyboard.dismiss}>{children(keyboardOpen)}</Pressable>
@@ -110,7 +110,7 @@ export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) 
       {(keyboardOpen) => (
         <View style={{ flex: 1 }}>
           <LoginMapPattern />
-          <View style={[styles.loginBrand, keyboardOpen && { paddingTop: 10 }]}>
+          <View style={[styles.loginBrand, keyboardOpen && { paddingTop: 10, opacity: 0, height: 0, overflow: "hidden" }]}>
             <Wordmark size={34} />
             <Text style={[styles.loginTag, f(700)]}>{tr("tagline")}</Text>
           </View>
