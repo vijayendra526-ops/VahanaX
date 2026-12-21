@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Svg, { Circle, Path, Polyline, Rect } from "react-native-svg";
 import { colors } from "@vahanax/shared";
-import { Icon, IndiaFlag, LanguageToggleButton, Logo, PrimaryButton, Wordmark, useF, useT, useToast } from "../components/ui";
+import { Icon, IndiaFlag, LanguageToggleButton, PrimaryButton, Wordmark, useF, useT, useToast } from "../components/ui";
 import { mockApi } from "../services/mockApi";
 
 function useKeyboardOpen(scrollRef: React.RefObject<React.ElementRef<typeof ScrollView> | null>) {
@@ -32,38 +32,86 @@ function AuthShell({ children, bg }: { children: (keyboardOpen: boolean) => Reac
   );
 }
 
-// ---------- Splash / flash (prototype: navy, logo 122, route draw, orange bar) ----------
+// ---------- Splash / flash (animated: pin drops, vehicles pop around, letters rise) ----------
+const SPLASH_MS = 2600;
+function SplashBubble({ anim, style, icon, color }: { anim: Animated.Value; style: object; icon: "truck" | "package" | "wheat" | "fish"; color: string }) {
+  return (
+    <Animated.View style={[styles.splashBubble, style, {
+      opacity: anim,
+      transform: [
+        { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) },
+        { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [26, 0] }) },
+      ],
+    }]}>
+      <Icon name={icon} size={30} color={color} strokeWidth={2.1} />
+    </Animated.View>
+  );
+}
 export function SplashScreen({ onDone }: { onDone: () => void; appLabel?: string }) {
   const tr = useT(); const f = useF();
   const bar = useRef(new Animated.Value(0)).current;
-  const pop = useRef(new Animated.Value(0)).current;
-  const fade = useRef(new Animated.Value(0)).current;
+  const pin = useRef(new Animated.Value(0)).current;
+  const ring = useRef(new Animated.Value(0)).current;
+  const bubbles = useRef([0, 1, 2, 3].map(() => new Animated.Value(0))).current;
+  const letters = useRef("VAHANAX".split("").map(() => new Animated.Value(0))).current;
+  const tag = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(bar, { toValue: 1, duration: 2800, easing: Easing.linear, useNativeDriver: false }).start();
-    Animated.timing(pop, { toValue: 1, duration: 650, easing: Easing.bezier(0.2, 1.5, 0.4, 1), useNativeDriver: true }).start();
-    Animated.timing(fade, { toValue: 1, duration: 550, delay: 220, useNativeDriver: true }).start();
-    const id = setTimeout(onDone, 2800);
-    return () => clearTimeout(id);
-  }, [onDone, bar, pop, fade]);
+    const anims: Animated.CompositeAnimation[] = [
+      Animated.timing(bar, { toValue: 1, duration: SPLASH_MS, easing: Easing.linear, useNativeDriver: false }),
+      Animated.spring(pin, { toValue: 1, friction: 5.5, tension: 90, useNativeDriver: true }),
+      Animated.loop(Animated.sequence([
+        Animated.timing(ring, { toValue: 1, duration: 900, delay: 450, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(ring, { toValue: 0, duration: 0, useNativeDriver: true }),
+      ])),
+      ...bubbles.map((b, i) => Animated.spring(b, { toValue: 1, delay: 380 + i * 130, friction: 6, tension: 110, useNativeDriver: true })),
+      ...letters.map((l, i) => Animated.timing(l, { toValue: 1, duration: 420, delay: 820 + i * 65, easing: Easing.bezier(0.2, 1.4, 0.4, 1), useNativeDriver: true })),
+      Animated.timing(tag, { toValue: 1, duration: 500, delay: 1450, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ];
+    anims.forEach(a => a.start());
+    const id = setTimeout(onDone, SPLASH_MS);
+    return () => { clearTimeout(id); anims.forEach(a => a.stop()); };
+  }, [onDone, bar, pin, ring, bubbles, letters, tag]);
   return (
     <Pressable style={styles.splash} onPress={onDone}>
       <Svg width="100%" height="100%" viewBox="0 0 360 720" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
         <Path d="M0 120 H360M0 300 H360M0 480 H360M0 640 H360M70 0 V720M180 0 V720M290 0 V720" stroke="#FFFFFF" strokeWidth="10" opacity="0.06"/>
         <Path d="M0 210 H360M0 390 H360M125 0 V720M235 0 V720" stroke="#FFFFFF" strokeWidth="4" opacity="0.05"/>
       </Svg>
-      <Animated.View style={{ opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) }, { translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
-        <View style={styles.splashLogo}><Logo size={122} scale={1.3} /></View>
-      </Animated.View>
-      <Animated.View style={{ alignItems: "center", opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
-        <View style={{ marginTop: 26 }}><Wordmark size={37} light /></View>
-        <Text style={[styles.splashTag, f(700)]}>{tr("tagline")}</Text>
-        <Svg width={228} height={52} viewBox="0 0 228 52" style={{ marginTop: 30 }}>
-          <Polyline points="14,40 14,22 76,22 76,12 152,12 152,30 202,30" fill="none" stroke={colors.sky} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-          <Circle cx="14" cy="42" r="7" fill={colors.sky}/><Circle cx="14" cy="42" r="3" fill={colors.deepNavy}/>
-          <Path d="M208 44c-8-9-8-20 0-20s8 11 0 20Z" fill={colors.orange}/>
-          <Circle cx="208" cy="31" r="3.6" fill="#fff"/>
-        </Svg>
-      </Animated.View>
+      <View style={styles.splashStage}>
+        <Animated.View style={[styles.splashRing, {
+          opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] }),
+          transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1.5] }) }],
+        }]} />
+        <SplashBubble anim={bubbles[0]} icon="truck" color="#FFFFFF" style={{ left: 6, top: 26 }} />
+        <SplashBubble anim={bubbles[1]} icon="package" color={colors.amber} style={{ right: 2, top: 58 }} />
+        <SplashBubble anim={bubbles[2]} icon="wheat" color={colors.amber} style={{ left: 16, bottom: 34 }} />
+        <SplashBubble anim={bubbles[3]} icon="fish" color={colors.sky} style={{ right: 14, bottom: 18 }} />
+        <Animated.View style={{
+          opacity: pin,
+          transform: [
+            { translateY: pin.interpolate({ inputRange: [0, 1], outputRange: [-110, 0] }) },
+            { scale: pin.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) },
+          ],
+        }}>
+          <Svg width={104} height={132} viewBox="0 0 104 132">
+            <Path d="M52 128C52 128 8 82 8 46a44 44 0 1 1 88 0c0 36-44 82-44 82Z" fill="#FFFFFF"/>
+            <Circle cx="52" cy="46" r="21" fill={colors.deepNavy}/>
+            <Circle cx="52" cy="46" r="10" fill={colors.orange}/>
+          </Svg>
+        </Animated.View>
+      </View>
+      <View style={styles.splashWord}>
+        {"VAHANAX".split("").map((ch, i) => (
+          <Animated.Text key={i} style={[styles.splashLetter, f(800), ch === "X" && { color: colors.orange }, {
+            opacity: letters[i],
+            transform: [{ translateY: letters[i].interpolate({ inputRange: [0, 1], outputRange: [26, 0] }) }],
+          }]}>{ch}</Animated.Text>
+        ))}
+      </View>
+      <Animated.Text style={[styles.splashTag, f(700), {
+        opacity: tag,
+        transform: [{ translateY: tag.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }],
+      }]}>{tr("tagline")}</Animated.Text>
       <View style={styles.splashBottom}>
         <View style={styles.loadTrack}>
           <Animated.View style={[styles.loadBar, { width: bar.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }]} />
@@ -215,7 +263,11 @@ export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVeri
 
 const styles = StyleSheet.create({
   splash: { flex: 1, backgroundColor: colors.deepNavy, alignItems: "center", paddingHorizontal: 28, paddingTop: 36, paddingBottom: 30 },
-  splashLogo: { borderRadius: 30, shadowColor: "#000", shadowOpacity: 0.38, shadowRadius: 44, shadowOffset: { width: 0, height: 22 }, elevation: 12, marginTop: 90 },
+  splashStage: { width: 280, height: 280, marginTop: 64, alignItems: "center", justifyContent: "center" },
+  splashBubble: { position: "absolute", width: 62, height: 62, borderRadius: 31, backgroundColor: "rgba(255,255,255,0.13)", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.28)", alignItems: "center", justifyContent: "center" },
+  splashRing: { position: "absolute", bottom: 52, width: 92, height: 26, borderRadius: 46, borderWidth: 3, borderColor: colors.orange },
+  splashWord: { flexDirection: "row", marginTop: 30 },
+  splashLetter: { fontSize: 40, letterSpacing: 5, color: "#FFFFFF", lineHeight: 44 },
   splashTag: { color: "#BCD2F7", fontSize: 15.5, marginTop: 13 },
   splashBottom: { marginTop: "auto", paddingTop: 44, alignItems: "center", gap: 15 },
   loadTrack: { width: 136, height: 4, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.22)", overflow: "hidden" },

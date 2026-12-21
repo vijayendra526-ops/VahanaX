@@ -61,7 +61,7 @@ export function GradientFill({ from, to, x2 = 1, y2 = 0.3 }: { from: string; to:
 }
 
 // ---------- Icons (Lucide-style, stroke 2, round caps) ----------
-export type IconName = "home"|"box"|"pin"|"wallet"|"user"|"chevronLeft"|"chevronRight"|"chevronDown"|"bell"|"phone"|"chat"|"share"|"navigation"|"star"|"check"|"clock"|"tag"|"shield"|"wheat"|"leaf"|"banana"|"circle"|"flame"|"carrot"|"cloud"|"sun"|"package"|"truck"|"doc"|"help"|"upload"|"locate"|"plus"|"arrowUp"|"arrowDown"|"mega"|"cash"|"upi"|"coin"|"globe"|"gift"|"ff";
+export type IconName = "home"|"box"|"pin"|"wallet"|"user"|"chevronLeft"|"chevronRight"|"chevronDown"|"bell"|"phone"|"chat"|"share"|"navigation"|"star"|"check"|"clock"|"tag"|"shield"|"wheat"|"leaf"|"banana"|"circle"|"flame"|"carrot"|"cloud"|"sun"|"fish"|"package"|"truck"|"doc"|"help"|"upload"|"locate"|"plus"|"arrowUp"|"arrowDown"|"mega"|"cash"|"upi"|"coin"|"globe"|"gift"|"ff";
 export function Icon({ name, size = 24, color = colors.primary, strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const s = { fill: "none", stroke: color, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
@@ -92,6 +92,7 @@ export function Icon({ name, size = 24, color = colors.primary, strokeWidth = 2 
       {name === "carrot" && <><Path d="M15.5 8.5c2.5-2.5 5-3 5-3s-.5 2.5-3 5" {...s}/><Path d="M14 6c1.8.6 3 2 3.4 3.8L8 20.2a2.1 2.1 0 0 1-3-3L14 6Z" {...s}/><Path d="m9.5 13.5 2.5 1M12.5 10.5l2 1.5" {...s}/></>}
       {name === "cloud" && <Path d="M7 18.5a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18.3 11 3.8 3.8 0 0 1 17.5 18.5H7Z" {...s}/>}
       {name === "sun" && <><Circle cx="12" cy="12" r="4.2" {...s}/><Path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19" {...s}/></>}
+      {name === "fish" && <><Path d="M2.5 12c2.8-3.8 6.5-6 10.5-6 3.2 0 6 1.4 8.5 4-1 1.2-2.2 2.2-3.5 3 1.3.8 2.5 1.8 3.5 3-2.5 2.6-5.3 4-8.5 4-4 0-7.7-2.2-10.5-6Z" {...s}/><Circle cx="7.5" cy="10.5" r="1.1" fill={color}/><Path d="M15.5 7.5c1.2 1.4 1.8 3 1.8 4.5s-.6 3.1-1.8 4.5" {...s}/></>}
       {name === "package" && <><Path d="m12 2.7 9 4.6v9.4l-9 4.6-9-4.6V7.3l9-4.6Z" {...s}/><Path d="M3 7.3l9 4.6 9-4.6M12 11.9v9.4" {...s}/></>}
       {name === "truck" && <><Path d="M2.5 6h12v11h-12zM14.5 10h4l3 3.5V17h-7" {...s}/><Circle cx="6.5" cy="18" r="1.9" {...s}/><Circle cx="17.5" cy="18" r="1.9" {...s}/></>}
       {name === "doc" && <><Path d="M6 2.8h8L19 8v13.2H6z" {...s}/><Path d="M14 2.8V8h5M9 13h6M9 17h6" {...s}/></>}
