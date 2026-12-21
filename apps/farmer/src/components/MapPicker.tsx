@@ -44,11 +44,12 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
   });
   const [busy, setBusy] = useState(false);
   const [label, setLabel] = useState(initial.name);
+  const [sub, setSub] = useState(initial.noteEn);
 
   useEffect(() => {
     if (visible) {
       setRegion({ latitude: initial.latitude, longitude: initial.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 });
-      setLabel(initial.name);
+      setLabel(initial.name); setSub(initial.noteEn);
     }
   }, [visible, initial]);
 
@@ -84,7 +85,7 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
           onRegionChangeComplete={(r) => {
             setRegion(r);
             Location.reverseGeocodeAsync({ latitude: r.latitude, longitude: r.longitude })
-              .then(([a]) => { if (a) setLabel(a.city || a.subregion || a.district || a.name || label); })
+              .then(([a]) => { if (a) { setLabel(a.city || a.subregion || a.district || a.name || label); setSub([a.street, a.city, a.region, a.postalCode].filter(Boolean).join(', ')); } })
               .catch(() => undefined);
           }}
           showsUserLocation
@@ -125,12 +126,24 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
           )}
         </Pressable>
 
+        <Pressable style={[styles.targetBtn, { bottom: 128 }]} onPress={() => {
+          const r = { ...region, latitudeDelta: region.latitudeDelta > 0.03 ? 0.01 : 0.08, longitudeDelta: region.longitudeDelta > 0.03 ? 0.01 : 0.08 };
+          setRegion(r); mapRef.current?.animateToRegion(r, 500);
+        }}>
+          <Svg width={24} height={24} viewBox="0 0 24 24">
+            <Path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke={colors.ink} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          </Svg>
+        </Pressable>
+
         <View style={styles.bottom}>
           <View style={styles.labelCard}>
             <View style={[styles.labelDot, { backgroundColor: pinColor }]}>
               <Icon name={kind === "pickup" ? "arrowUp" : "arrowDown"} size={14} color="#fff" />
             </View>
-            <Text style={[styles.labelText, f(800)]} numberOfLines={1}>{label}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.labelText, f(800)]} numberOfLines={1}>{label}</Text>
+              {sub ? <Text style={[styles.labelSub, f(600)]} numberOfLines={1}>{sub}</Text> : null}
+            </View>
           </View>
           <PrimaryButton
             label={kind === "pickup" ? tr("confirmPickupLocation") : tr("confirmDropLocation")}
@@ -154,6 +167,7 @@ const styles = StyleSheet.create({
   bottom: { position: "absolute", left: 16, right: 16, bottom: 28, gap: 12 },
   labelCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, shadowColor: "#101828", shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
   labelDot: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  labelText: { flex: 1, fontSize: 15.5, color: colors.ink },
+  labelText: { fontSize: 15.5, color: colors.ink },
+  labelSub: { fontSize: 12.5, color: colors.muted, marginTop: 2 },
   attribution: { position: "absolute", left: 8, bottom: 6, fontSize: 9, color: "rgba(16,24,40,0.55)", backgroundColor: "rgba(255,255,255,0.65)", paddingHorizontal: 4, borderRadius: 3, overflow: "hidden" },
 });

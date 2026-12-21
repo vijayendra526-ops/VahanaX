@@ -364,23 +364,27 @@ export function PaymentsScreen({ draft, setDraft }: any) {
 // ---------------- Account ----------------
 export function AccountScreen({ go, onLogout }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang, setLang } = useLang();
+  const [real, setReal] = useState<{ name: string | null; phone: string | null } | null>(null);
+  useEffect(() => { if (api.mode === "supabase") api.profile().then(setReal).catch(() => undefined); }, []);
+  const displayName = api.mode === "supabase" ? (real?.name || "VahanaX Farmer") : tr("farmerName");
+  const displaySub = api.mode === "supabase" ? (real?.phone || "") : tr("farmerProfileSub");
   const soon = (title: string) => () => toast(tr("comingSoon", { item: title }));
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <AppHead title={tr("profile")} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.pad}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <Avatar letter="R" size={62} />
+          <Avatar letter={displayName.charAt(0).toUpperCase()} size={62} />
           <View style={{ flex: 1 }}>
-            <Text style={[styles.profileName, f(800)]}>{tr("farmerName")}</Text>
-            <Text style={[styles.profileSub, f(600)]}>{tr("farmerProfileSub")}</Text>
+            <Text style={[styles.profileName, f(800)]}>{displayName}</Text>
+            <Text style={[styles.profileSub, f(600)]}>{displaySub}</Text>
             <Text style={[styles.profileSub, f(600)]}>{tr("farmerRole")}</Text>
           </View>
         </View>
         <View style={styles.statGrid}>
-          <Stat value="14" label={tr("statTrips")} />
-          <Stat value="4.9" label={tr("statRating")} />
-          <Stat value="₹640" label={tr("statSaved")} />
+          <Stat value={api.mode === "supabase" ? "0" : "14"} label={tr("statTrips")} />
+          <Stat value={api.mode === "supabase" ? "—" : "4.9"} label={tr("statRating")} />
+          <Stat value={api.mode === "supabase" ? "₹0" : "₹640"} label={tr("statSaved")} />
         </View>
         <Text style={[styles.sectionLabel, f(800), { marginTop: 2 }]}>{tr("settings")}</Text>
         <MenuList items={[
