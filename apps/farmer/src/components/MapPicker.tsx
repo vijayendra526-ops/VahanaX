@@ -3,7 +3,7 @@ import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "rea
 import MapView, { UrlTile, type Region } from "react-native-maps";
 import * as Location from "expo-location";
 import Svg, { Circle, Path } from "react-native-svg";
-import { colors, type Place } from "@vahanax/shared";
+import { colors, isInKrishnaDistrict, type Place } from "@vahanax/shared";
 import { Icon, PrimaryButton, useF, useT, useToast } from "./ui";
 
 /**
@@ -59,6 +59,10 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") { toast(tr("locationDenied")); return; }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      // Pickup must be inside Krishna District; drop may be outside.
+      if (kind === "pickup" && !isInKrishnaDistrict(pos.coords.latitude, pos.coords.longitude)) {
+        toast(tr("noServiceHere")); return;
+      }
       const r = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 };
       setRegion(r);
       mapRef.current?.animateToRegion(r, 600);
@@ -66,6 +70,10 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
   };
 
   const confirm = async () => {
+    // Pickup must be inside Krishna District; drop may be outside (outstation).
+    if (kind === "pickup" && !isInKrishnaDistrict(region.latitude, region.longitude)) {
+      toast(tr("noServiceHere")); return;
+    }
     setBusy(true);
     try {
       const place = await placeFromCoords(kind, region.latitude, region.longitude);

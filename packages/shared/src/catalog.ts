@@ -11,7 +11,7 @@ export const VEHICLES: Vehicle[] = [
 ];
 /** Places exactly as in the prototype picker (names stay English script in Telugu mode). */
 export const DEMO_PLACES: Place[] = [
-  { id: "kaikalur", name: "Kaikalur", noteEn: "Paddy belt · Near the market yard", noteTe: "వరి ప్రాంతం · మార్కెట్ యార్డ్ దగ్గర", x: 0, y: 0, latitude: 16.55, longitude: 81.2167 },
+  { id: "kaikalur", name: "Kaikalur", noteEn: "Paddy belt · Near the market yard", noteTe: "వరి ప్రాంతం · మార్కెట్ యార్డ్ దగ్గర", x: 0, y: 0, latitude: 16.55, longitude: 81.093 },
   { id: "gudivada", name: "Gudivada", noteEn: "Agriculture market yard", noteTe: "వ్యవసాయ మార్కెట్ యార్డ్", x: 23, y: 0, latitude: 16.4337, longitude: 80.995 },
   { id: "pedana", name: "Pedana", noteEn: "Handloom & coconut area", noteTe: "చేనేత & కొబ్బరి ప్రాంతం", x: 38, y: -9, latitude: 16.26, longitude: 81.15 },
   { id: "machilipatnam", name: "Machilipatnam", noteEn: "Port road · Cold storage", noteTe: "పోర్ట్ రోడ్ · కోల్డ్ స్టోరేజ్", x: 56, y: -24, latitude: 16.1875, longitude: 81.1389 },

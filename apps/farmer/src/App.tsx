@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from "@expo-google-fonts/manrope";
 import { NotoSansTelugu_500Medium, NotoSansTelugu_600SemiBold, NotoSansTelugu_700Bold, NotoSansTelugu_800ExtraBold } from "@expo-google-fonts/noto-sans-telugu";
-import { DEMO_PLACES, colors, type Booking, type Language } from "@vahanax/shared";
+import { DEMO_PLACES, colors, isInKrishnaDistrict, type Booking, type Language } from "@vahanax/shared";
 import { BottomNav, LangContext, ToastProvider, useT, useToast } from "./components/ui";
 import { LoginScreen, OtpScreen, SplashScreen } from "./screens/AuthScreens";
 import { HomeScreen, LoadScreen, ReviewScreen, RouteScreen, VehicleScreen } from "./screens/BookingScreens";
@@ -50,6 +50,10 @@ function FarmerApp() {
   const busyRef = useRef(false); // double-tap must not create two bookings
 
   const book = async () => {
+    // Final geofence check: pickup inside Krishna District (drop may be outside).
+    if (!isInKrishnaDistrict(draft.pickup.latitude, draft.pickup.longitude)) {
+      toast(tr("noServiceHere")); return;
+    }
     if (busyRef.current) return;
     busyRef.current = true;
     try {

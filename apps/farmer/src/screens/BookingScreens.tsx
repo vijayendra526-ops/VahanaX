@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, VEHICLES, colors, estimateFare, formatRupees, placeDistanceKm, recommendVehicle, weightLabel,
+import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, VEHICLES, colors, estimateFare, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, weightLabel,
   type Booking, type GoodsType, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
 import { MapPicker, currentPlace } from "../components/MapPicker";
+import * as Location from "expo-location";
 import { api } from "../services/mockApi";
 
 const GOODS_ICON: Record<GoodsType, IconName> = {
@@ -28,6 +29,21 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [picker, setPicker] = useState<null | "pickup">(null);
+  const [outsideArea, setOutsideArea] = useState(false);
+  useEffect(() => {
+    // Fetch mobile current location once; warn (don't block) if outside
+    // Krishna District. Permission denied -> skip silently.
+    let live = true;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        if (live && !isInKrishnaDistrict(pos.coords.latitude, pos.coords.longitude)) setOutsideArea(true);
+      } catch { /* silent */ }
+    })();
+    return () => { live = false; };
+  }, []);
   const pick = (serviceType: BookingDraft["serviceType"]) => { setDraft({ ...draft, serviceType }); go("route"); };
   return (
     <View style={{ flex: 1, backgroundColor: colors.homeBg }}>
@@ -50,6 +66,12 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
           <Icon name="chevronDown" size={20} color={colors.body} />
         </Pressable>
         <View style={styles.homePad}>
+          {outsideArea && (
+            <View style={styles.noServiceBanner}>
+              <Icon name="pin" size={20} color={colors.redText} />
+              <Text style={[styles.noServiceText, f(700)]}>{tr("noServiceArea")}</Text>
+            </View>
+          )}
           <View style={styles.tiles}>
             <Pressable style={styles.tile} onPress={() => pick("within_district")}>
               <View style={styles.tileArt}><VehicleArt type="mini_truck" width={92} /></View>
@@ -125,8 +147,14 @@ export function PlacePicker({ visible, kind, draft, setDraft, onClose }:
   const [mapOpen, setMapOpen] = useState(false);
   const applyPlace = (p: Place) => { setDraft(kind === "pickup" ? { ...draft, pickup: p } : { ...draft, drop: p }); onClose(); };
   const useCurrent = async () => {
-    try { applyPlace(await currentPlace(kind)); }
-    catch { toast(tr("locationDenied")); }
+    try {
+      const place = await currentPlace(kind);
+      // Pickup must be inside Krishna District; drop may be outside.
+      if (kind === "pickup" && !isInKrishnaDistrict(place.latitude, place.longitude)) {
+        toast(tr("noServiceHere")); return;
+      }
+      applyPlace(place);
+    } catch { toast(tr("locationDenied")); }
   };
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -216,8 +244,11 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
         <View style={styles.mapCard}>
           <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={260} showVehicle={false} />
           <Pressable style={[styles.mapBtn, { bottom: 76 }]} onPress={async () => {
-            try { setDraft({ ...draft, pickup: await currentPlace("pickup") }); }
-            catch { toast(tr("locationDenied")); }
+            try {
+              const place = await currentPlace("pickup");
+              if (!isInKrishnaDistrict(place.latitude, place.longitude)) { toast(tr("noServiceHere")); return; }
+              setDraft({ ...draft, pickup: place });
+            } catch { toast(tr("locationDenied")); }
           }}>
             <Icon name="locate" size={22} color={colors.ink} />
           </Pressable>
@@ -505,6 +536,8 @@ const styles = StyleSheet.create({
   pickupAddr: { fontSize: 13.5, color: colors.muted, marginTop: 2 },
   homePad: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 44 },
   tiles: { flexDirection: "row", gap: 12 },
+  noServiceBanner: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.roseTint, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 14 },
+  noServiceText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: colors.redText },
   tile: { flex: 1, backgroundColor: "#fff", borderRadius: 20, paddingHorizontal: 6, paddingTop: 16, paddingBottom: 15, alignItems: "center", shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   tileArt: { height: 64, justifyContent: "center" },
   tileTitle: { fontSize: 14.5, lineHeight: 19, color: colors.ink, textAlign: "center" },
