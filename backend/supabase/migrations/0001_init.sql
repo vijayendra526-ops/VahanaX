@@ -141,15 +141,45 @@ alter table driver_locations enable row level security;
 alter table ratings enable row level security;
 alter table rate_config enable row level security;
 
+-- recurse. Security-definer helpers read those tables bypassing RLS, so
+
+create or replace function public.is_booking_party(other_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from bookings b
+    where (b.farmer_id = auth.uid() and b.driver_id = other_id)
+       or (b.driver_id = auth.uid() and b.farmer_id = other_id));
+$$;
+
+create or replace function public.is_my_assigned_driver(driver uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from bookings b
+    where b.driver_id = driver and b.farmer_id = auth.uid());
+$$;
+
+create or replace function public.is_online_driver()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from drivers d where d.id = auth.uid() and d.is_online);
+$$;
+
+create or replace function public.has_rejected(booking uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from booking_rejections r
+    where r.booking_id = booking and r.driver_id = auth.uid());
+$$;
+
+create or replace function public.can_read_driver_location(driver uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from bookings b where b.driver_id = driver
+    and b.farmer_id = auth.uid() and b.status not in ('delivered','cancelled'));
+$$;
+
 drop policy if exists "own profile" on profiles;
 create policy "own profile" on profiles for all
   using (auth.uid() = id) with check (auth.uid() = id);
 -- Booking parties can see each other's name/phone (farmer <-> assigned driver).
 drop policy if exists "booking party profile" on profiles;
-create policy "booking party profile" on profiles for select using (
-  exists (select 1 from bookings b
-          where (b.farmer_id = auth.uid() and b.driver_id = profiles.id)
-             or (b.driver_id = auth.uid() and b.farmer_id = profiles.id)));
+create policy "booking party profile" on profiles for select
+  using (public.is_booking_party(profiles.id));
 
 drop policy if exists "read rates" on rate_config;
 create policy "read rates" on rate_config for select using (true);
@@ -158,17 +188,15 @@ drop policy if exists "driver own row" on drivers;
 create policy "driver own row" on drivers for all
   using (auth.uid() = id) with check (auth.uid() = id);
 drop policy if exists "farmer reads assigned driver" on drivers;
-create policy "farmer reads assigned driver" on drivers for select using (
-  exists (select 1 from bookings b
-          where b.driver_id = drivers.id and b.farmer_id = auth.uid()));
+create policy "farmer reads assigned driver" on drivers for select
+  using (public.is_my_assigned_driver(drivers.id));
 
 drop policy if exists "driver own vehicles" on vehicles;
 create policy "driver own vehicles" on vehicles for all
   using (auth.uid() = driver_id) with check (auth.uid() = driver_id);
 drop policy if exists "farmer reads assigned vehicle" on vehicles;
-create policy "farmer reads assigned vehicle" on vehicles for select using (
-  exists (select 1 from bookings b
-          where b.driver_id = vehicles.driver_id and b.farmer_id = auth.uid()));
+create policy "farmer reads assigned vehicle" on vehicles for select
+  using (public.is_my_assigned_driver(vehicles.driver_id));
 
 drop policy if exists "farmer own bookings" on bookings;
 drop policy if exists "parties read booking" on bookings;
@@ -179,9 +207,8 @@ create policy "parties read booking" on bookings for select
 drop policy if exists "online drivers read open requests" on bookings;
 create policy "online drivers read open requests" on bookings for select using (
   status = 'requested' and driver_id is null
-  and exists (select 1 from drivers d where d.id = auth.uid() and d.is_online)
-  and not exists (select 1 from booking_rejections r
-                  where r.booking_id = bookings.id and r.driver_id = auth.uid()));
+  and public.is_online_driver()
+  and not public.has_rejected(bookings.id));
 drop policy if exists "farmer creates booking" on bookings;
 create policy "farmer creates booking" on bookings for insert
   with check (auth.uid() = farmer_id);
@@ -192,8 +219,7 @@ create policy "parties update booking" on bookings for update
 -- Race-safe accept: an online driver claims an open request as themselves.
 drop policy if exists "driver accepts open request" on bookings;
 create policy "driver accepts open request" on bookings for update
-  using (status = 'requested' and driver_id is null
-         and exists (select 1 from drivers d where d.id = auth.uid() and d.is_online))
+  using (status = 'requested' and driver_id is null and public.is_online_driver())
   with check (driver_id = auth.uid());
 
 drop policy if exists "driver own rejections" on booking_rejections;
@@ -204,9 +230,8 @@ drop policy if exists "driver own location" on driver_locations;
 create policy "driver own location" on driver_locations for all
   using (auth.uid() = driver_id) with check (auth.uid() = driver_id);
 drop policy if exists "read location for active booking" on driver_locations;
-create policy "read location for active booking" on driver_locations for select using (
-  exists (select 1 from bookings b where b.driver_id = driver_locations.driver_id
-          and b.farmer_id = auth.uid() and b.status not in ('delivered','cancelled')));
+create policy "read location for active booking" on driver_locations for select
+  using (public.can_read_driver_location(driver_locations.driver_id));
 
 drop policy if exists "own ratings" on ratings;
 create policy "own ratings" on ratings for all
