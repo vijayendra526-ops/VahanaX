@@ -10,7 +10,7 @@ import { api } from "../services/mockApi";
 
 const GOODS_ICON: Record<GoodsType, IconName> = {
   paddy: "wheat", maize: "leaf", banana: "banana", coconut: "circle", chilli: "flame",
-  vegetables: "carrot", cotton: "cloud", turmeric: "sun", other: "package",
+  vegetables: "carrot", cotton: "cloud", turmeric: "sun", seafood: "fish", other: "package",
 };
 export const goodsIcon = (g: GoodsType) => GOODS_ICON[g];
 
@@ -393,7 +393,7 @@ export function LoadScreen({ draft, setDraft, go, back }: any) {
       </ScrollView>
       <View style={styles.footer}>
         <PrimaryButton label={tr("seeVehicles")} onPress={() => {
-          const rec = recommendVehicle(draft.weightKg, distanceKm);
+          const rec = recommendVehicle(draft.weightKg, distanceKm, draft.goodsType);
           const current = VEHICLES.find(v => v.type === draft.vehicleType);
           if (!current || current.capacityKg < draft.weightKg) setDraft({ ...draft, vehicleType: rec });
           go("vehicle");
@@ -426,7 +426,7 @@ function WeightSlider({ value, onChange }: { value: number; onChange: (v: number
 export function VehicleScreen({ draft, setDraft, go, back }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
-  const recommended = recommendVehicle(draft.weightKg, distanceKm);
+  const recommended = recommendVehicle(draft.weightKg, distanceKm, draft.goodsType);
   const recVehicle = VEHICLES.find(v => v.type === recommended)!;
   const others = VEHICLES.filter(v => v.type !== recommended);
   const fareOf = (type: VehicleType) => estimateFare(type, distanceKm, { loadingHelp: draft.loadingHelp });

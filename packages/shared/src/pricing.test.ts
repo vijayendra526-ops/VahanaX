@@ -33,6 +33,12 @@ test("recommendation bands as in prototype", () => {
   assert.equal(recommendVehicle(2000, 23), "medium_truck");
   assert.equal(recommendVehicle(8000, 23), "large_truck");
 });
+test("sea food never gets tractor/auto: mini truck or pickup", () => {
+  assert.equal(recommendVehicle(300, 10, "seafood"), "mini_truck");
+  assert.equal(recommendVehicle(1000, 23, "seafood"), "mini_truck");
+  assert.equal(recommendVehicle(1200, 23, "seafood"), "pickup");
+  assert.equal(recommendVehicle(2000, 10, "seafood"), "medium_truck");
+});
 test("commission decision stays open (config, not hardcoded)", () => {
   assert.equal(DEFAULT_RATE_CONFIG.commissionPercent, null);
 });

@@ -1,7 +1,7 @@
 export type Language = "en" | "te";
 export type ServiceType = "within_district" | "outstation";
 /** Crop / load types exactly as in the approved prototype. */
-export type GoodsType = "paddy"|"maize"|"banana"|"coconut"|"chilli"|"vegetables"|"cotton"|"turmeric"|"other";
+export type GoodsType = "paddy"|"maize"|"banana"|"coconut"|"chilli"|"vegetables"|"cotton"|"turmeric"|"seafood"|"other";
 export type VehicleType = "tractor_trolley"|"goods_auto"|"mini_truck"|"pickup"|"medium_truck"|"large_truck";
 export type BookingStatus = "requested"|"accepted"|"arriving_pickup"|"loading"|"on_the_way"|"delivered"|"cancelled";
 export type WhenType = "now"|"today"|"tomorrow";

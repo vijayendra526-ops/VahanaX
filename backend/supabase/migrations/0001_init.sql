@@ -76,7 +76,7 @@ create table if not exists bookings (
   drop_lat double precision not null, drop_lng double precision not null,
   -- Goods types exactly as in the approved prototype / shared catalog.
   goods_type text not null check (goods_type in
-    ('paddy','maize','banana','coconut','chilli','vegetables','cotton','turmeric','other')),
+    ('paddy','maize','banana','coconut','chilli','vegetables','cotton','turmeric','seafood','other')),
   weight_kg int not null check (weight_kg > 0),
   vehicle_type vehicle_type not null,
   distance_km numeric(8,1) not null,

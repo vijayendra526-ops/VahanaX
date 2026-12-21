@@ -29,6 +29,7 @@ export const MANDI_COMMODITIES: { goods: string; agmarknet: string[] }[] = [
   { goods: "vegetables", agmarknet: ["Onion", "Tomato", "Potato", "Brinjal"] },
   { goods: "cotton", agmarknet: ["Cotton"] },
   { goods: "turmeric", agmarknet: ["Turmeric"] },
+  { goods: "seafood", agmarknet: ["Fish", "Prawn", "Prawns", "Shrimp"] },
 ];
 
 const WANTED = new Map<string, string>();
@@ -96,4 +97,5 @@ export const SAMPLE_MANDI_RATES: MandiRate[] = [
   { commodity: "chilli", market: "Gudivada", district: "Krishna", modalPrice: 8500, arrivalDate: "sample" },
   { commodity: "cotton", market: "Machilipatnam", district: "Krishna", modalPrice: 7200, arrivalDate: "sample" },
   { commodity: "turmeric", market: "Gudivada", district: "Krishna", modalPrice: 6800, arrivalDate: "sample" },
+  { commodity: "seafood", market: "Machilipatnam", district: "Krishna", modalPrice: 25000, arrivalDate: "sample" },
 ];

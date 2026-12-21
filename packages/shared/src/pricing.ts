@@ -1,4 +1,4 @@
-import type { FareBreakdown, Place, RateConfig, VehicleType } from "./types";
+import type { FareBreakdown, GoodsType, Place, RateConfig, VehicleType } from "./types";
 
 /** Approved starter rates (2026-12-18). Commission is intentionally null: still open. */
 export const DEFAULT_RATE_CONFIG: RateConfig = {
@@ -39,8 +39,16 @@ export function estimateFare(vehicleType: VehicleType, distanceKm: number, opts:
   return { baseFare, distanceFare, loadingHelpFee, discount, distanceKm, hours, total: Math.max(0, baseFare + distanceFare + loadingHelpFee - discount) };
 }
 
-/** Recommendation logic exactly as in the prototype. */
-export function recommendVehicle(weightKg: number, distanceKm = 23): VehicleType {
+/** Recommendation logic exactly as in the prototype. Sea food is perishable
+ * (fish/prawns in ice boxes): never a slow open tractor trolley, minimum a
+ * mini truck so it reaches the market/cold storage fast. */
+export function recommendVehicle(weightKg: number, distanceKm = 23, goodsType?: GoodsType): VehicleType {
+  if (goodsType === "seafood") {
+    if (weightKg <= 1000) return "mini_truck";
+    if (weightKg <= 1500) return "pickup";
+    if (weightKg <= 5000) return "medium_truck";
+    return "large_truck";
+  }
   if (weightKg <= 500) return "goods_auto";
   if (weightKg <= 1000) return "mini_truck";
   if (weightKg <= 1500) return "pickup";

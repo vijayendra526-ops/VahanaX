@@ -1,5 +1,5 @@
 import type { GoodsType, Place, Vehicle } from "./types";
-export const GOODS_TYPES: GoodsType[] = ["paddy","maize","banana","coconut","chilli","vegetables","cotton","turmeric","other"];
+export const GOODS_TYPES: GoodsType[] = ["paddy","maize","banana","coconut","chilli","vegetables","cotton","turmeric","seafood","other"];
 /** Vehicles, capacities, ETAs and dimensions exactly as in the approved prototype. */
 export const VEHICLES: Vehicle[] = [
   { type: "tractor_trolley", capacityKg: 3000, etaMins: 14, dimensionsFt: "8 x 5" },
