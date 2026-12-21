@@ -167,7 +167,7 @@ function DriverApp() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={["top", "left", "right"]}>
       <StatusBar style={screen === "splash" ? "light" : "dark"} />
-      {screen === "splash" && <SplashScreen onDone={() => go("login")} />}
+      {screen === "splash" && <SplashScreen onDone={async () => go(await api.hasSession().catch(() => false) ? "home" : "login")} />}
       {screen === "login" && <LoginScreen driver onOtpSent={p => { setPhone(p); go("otp"); }} />}
       {screen === "otp" && <OtpScreen phone={phone} onBack={() => go("login")} onVerified={() => go("registration")} />}
       {screen === "registration" && <RegistrationScreen onDone={() => go("home")} />}
@@ -184,7 +184,7 @@ function DriverApp() {
         // Best-effort: don't keep receiving requests after logout. Failure
         // only leaves is_online true in the DB until the next toggle.
         if (supabase && online) { void api.setOnline(false).catch(() => undefined); }
-        setOnlineState(false); setRequest(DEMO_REQUEST); go("splash");
+        setOnlineState(false); setRequest(DEMO_REQUEST); void api.signOut().catch(() => undefined); go("login");
       }} />}
       {showTabs && (
         <BottomNav active={screen} onSelect={k => go(k as Screen)} tabs={[

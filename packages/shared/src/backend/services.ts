@@ -43,6 +43,7 @@ export interface VahanaXServices {
   sendOtp(phone: string): Promise<{ ok: true }>;
   verifyOtp(phone: string, otp: string): Promise<AuthResult>;
   signOut(): Promise<void>;
+  hasSession(): Promise<boolean>;
   // Places (demo list until Google Places is wired)
   searchPlaces(query: string): Promise<Place[]>;
   // Farmer bookings
@@ -96,6 +97,7 @@ export function createMockServices(role: AppRole): VahanaXServices {
       return { ok: true, userId: id, farmerId: "demo-farmer", driverId: "demo-driver" };
     },
     async signOut() { /* mock: nothing to clear */ },
+    async hasSession() { return false; },
     async searchPlaces(query) {
       await delay(150);
       const q = query.trim().toLowerCase();
@@ -197,6 +199,10 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       return { ok: true, userId, farmerId: userId, driverId: userId };
     },
     async signOut() { await client.auth.signOut(); },
+    async hasSession() {
+      const { data } = await client.auth.getSession();
+      return Boolean(data.session);
+    },
     async searchPlaces(query) {
       // TODO(Sunday+): Google Places autocomplete with EXPO_PUBLIC_GOOGLE_MAPS_API_KEY.
       const q = query.trim().toLowerCase();

@@ -89,7 +89,7 @@ function FarmerApp() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={["top", "left", "right"]}>
       <StatusBar style={screen === "splash" ? "light" : "dark"} />
-      {screen === "splash" && <SplashScreen onDone={() => go("login")} />}
+      {screen === "splash" && <SplashScreen onDone={async () => go(await api.hasSession().catch(() => false) ? "home" : "login")} />}
       {screen === "login" && <LoginScreen onOtpSent={p => { setPhone(p); go("otp"); }} />}
       {screen === "otp" && <OtpScreen phone={phone} onBack={() => go("login")}
         onVerified={() => { toast(tr("welcomeToast")); go("home"); }} />}
@@ -107,7 +107,7 @@ function FarmerApp() {
       {screen === "bookings" && <BookingsScreen draft={draft} go={go} />}
       {screen === "wallet" && <WalletScreen go={go} />}
       {screen === "payments" && <PaymentsScreen draft={draft} setDraft={setDraft} />}
-      {screen === "account" && <AccountScreen go={go} onLogout={() => go("splash")} />}
+      {screen === "account" && <AccountScreen go={go} onLogout={async () => { await api.signOut().catch(() => undefined); go("login"); }} />}
       {showTabs && (
         <BottomNav active={screen} onSelect={k => go(k as FarmerScreen)} tabs={[
           { key: "home", icon: "home", label: tr("home") },
