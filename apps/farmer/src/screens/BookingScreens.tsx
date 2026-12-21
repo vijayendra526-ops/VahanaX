@@ -192,6 +192,15 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
         </View>
         <View style={styles.mapCard}>
           <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={260} showVehicle={false} />
+          <Pressable style={[styles.mapBtn, { bottom: 76 }]} onPress={async () => {
+            try { setDraft({ ...draft, pickup: await currentPlace("pickup") }); }
+            catch { toast(tr("locationDenied")); }
+          }}>
+            <Icon name="locate" size={22} color={colors.ink} />
+          </Pressable>
+          <Pressable style={[styles.mapBtn, { bottom: 16 }]} onPress={() => setPicker("pickup")}>
+            <Icon name="expand" size={20} color={colors.ink} />
+          </Pressable>
         </View>
       </ScrollView>
       <View style={styles.footer}><PrimaryButton label={tr("continue")} onPress={() => go("load")} /></View>
@@ -521,6 +530,7 @@ const styles = StyleSheet.create({
   plusBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.tint, alignItems: "center", justifyContent: "center" },
   rail: { width: 2, height: 22, marginLeft: 17, borderLeftWidth: 2, borderStyle: "dashed", borderColor: "#B9C8DE", marginVertical: 2 },
   mapCard: { margin: 16, borderRadius: 22, overflow: "hidden", shadowColor: "#101828", shadowOpacity: 0.12, shadowRadius: 26, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
+  mapBtn: { position: "absolute", right: 14, width: 48, height: 48, borderRadius: 24, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#101828", shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
   // Load
   cropGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   cropTile: { width: "31.5%", backgroundColor: "#fff", borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 6, paddingVertical: 13, alignItems: "center" },

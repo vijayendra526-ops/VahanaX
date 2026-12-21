@@ -61,7 +61,7 @@ export function GradientFill({ from, to, x2 = 1, y2 = 0.3 }: { from: string; to:
 }
 
 // ---------- Icons (Lucide-style, stroke 2, round caps) ----------
-export type IconName = "home"|"box"|"pin"|"wallet"|"user"|"chevronLeft"|"chevronRight"|"chevronDown"|"bell"|"phone"|"chat"|"share"|"navigation"|"star"|"check"|"clock"|"tag"|"shield"|"wheat"|"leaf"|"banana"|"circle"|"flame"|"carrot"|"cloud"|"sun"|"package"|"truck"|"doc"|"help"|"upload"|"locate"|"plus"|"arrowUp"|"arrowDown"|"mega"|"cash"|"upi"|"coin"|"globe"|"gift"|"ff";
+export type IconName = "home"|"box"|"pin"|"wallet"|"user"|"chevronLeft"|"chevronRight"|"chevronDown"|"bell"|"phone"|"chat"|"share"|"navigation"|"star"|"check"|"clock"|"tag"|"shield"|"wheat"|"leaf"|"banana"|"circle"|"flame"|"carrot"|"cloud"|"sun"|"package"|"truck"|"doc"|"help"|"upload"|"locate"|"plus"|"arrowUp"|"arrowDown"|"mega"|"cash"|"upi"|"coin"|"globe"|"gift"|"ff"|"expand";
 export function Icon({ name, size = 24, color = colors.primary, strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const s = { fill: "none", stroke: color, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
@@ -106,6 +106,7 @@ export function Icon({ name, size = 24, color = colors.primary, strokeWidth = 2 
       {name === "upi" && <><Rect x="7" y="2.5" width="10" height="19" rx="2.5" {...s}/><Path d="m10 7.5 2 2.6 2-2.6M10 12l2 2.6 2-2.6" {...s}/></>}
       {name === "globe" && <><Circle cx="12" cy="12" r="9.2" {...s}/><Path d="M2.8 12h18.4M12 2.8c2.6 2.6 3.9 5.7 3.9 9.2s-1.3 6.6-3.9 9.2c-2.6-2.6-3.9-5.7-3.9-9.2S9.4 5.4 12 2.8Z" {...s}/></>}
       {name === "gift" && <><Rect x="3.5" y="8" width="17" height="4" {...s}/><Path d="M5.5 12v9h13v-9M12 8v13M12 8s-4.5.3-4.5-2.3C7.5 3.2 12 3.8 12 8Zm0 0s4.5.3 4.5-2.3C16.5 3.2 12 3.8 12 8Z" {...s}/></>}
+      {name === "expand" && <Path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" {...s}/>}
       {name === "ff" && <><Path d="m5 5.5 7 6.5-7 6.5v-13Zm7 0 7 6.5-7 6.5v-13Z" {...s}/></>}
       {name === "coin" && <><Circle cx="12" cy="12" r="9" fill="#FFB020"/><Circle cx="12" cy="12" r="6.4" fill="none" stroke="#FFD166" strokeWidth="2.4"/><Path d="m9.5 8.5 5 7M14.5 8.5l-5 7" stroke="#7A4A00" strokeWidth="2.2" strokeLinecap="round"/></>}
     </Svg>

@@ -81,7 +81,9 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
           ref={mapRef}
           style={StyleSheet.absoluteFill}
           mapType="none"
-          region={region}
+          initialRegion={region}
+          minZoomLevel={5}
+          maxZoomLevel={19}
           onRegionChangeComplete={(r) => {
             setRegion(r);
             Location.reverseGeocodeAsync({ latitude: r.latitude, longitude: r.longitude })
@@ -126,7 +128,7 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
           )}
         </Pressable>
 
-        <Pressable style={[styles.targetBtn, { bottom: 128 }]} onPress={() => {
+        <Pressable style={[styles.targetBtn, { bottom: 208 }]} onPress={() => {
           const r = { ...region, latitudeDelta: region.latitudeDelta > 0.03 ? 0.01 : 0.08, longitudeDelta: region.longitudeDelta > 0.03 ? 0.01 : 0.08 };
           setRegion(r); mapRef.current?.animateToRegion(r, 500);
         }}>
@@ -163,7 +165,7 @@ const styles = StyleSheet.create({
   tooltipArrow: { width: 0, height: 0, borderLeftWidth: 8, borderRightWidth: 8, borderTopWidth: 10, borderLeftColor: "transparent", borderRightColor: "transparent", borderTopColor: "#1F2A37", marginBottom: 2 },
   pinShadow: { width: 26, height: 7, borderRadius: 4, backgroundColor: "rgba(11,87,208,0.35)", marginTop: -4 },
   backBtn: { position: "absolute", top: 56, left: 16, width: 48, height: 48, borderRadius: 24, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#101828", shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
-  targetBtn: { position: "absolute", right: 16, bottom: 196, width: 56, height: 56, borderRadius: 28, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#101828", shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
+  targetBtn: { position: "absolute", right: 16, bottom: 276, width: 56, height: 56, borderRadius: 28, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#101828", shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
   bottom: { position: "absolute", left: 16, right: 16, bottom: 28, gap: 12 },
   labelCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, shadowColor: "#101828", shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
   labelDot: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
