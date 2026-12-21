@@ -4,6 +4,7 @@ import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, VEHICLES, colors, estima
   type GoodsType, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
+import { MapPicker, currentPlace } from "../components/MapPicker";
 
 const GOODS_ICON: Record<GoodsType, IconName> = {
   paddy: "wheat", maize: "leaf", banana: "banana", coconut: "circle", chilli: "flame",
@@ -97,12 +98,28 @@ export function PlacePicker({ visible, kind, draft, setDraft, onClose }:
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const other = kind === "pickup" ? draft.drop : draft.pickup;
   const selected = kind === "pickup" ? draft.pickup : draft.drop;
+  const [mapOpen, setMapOpen] = useState(false);
+  const applyPlace = (p: Place) => { setDraft(kind === "pickup" ? { ...draft, pickup: p } : { ...draft, drop: p }); onClose(); };
+  const useCurrent = async () => {
+    try { applyPlace(await currentPlace(kind)); }
+    catch { toast(tr("locationDenied")); }
+  };
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
         <Pressable style={styles.pickerSheet} onPress={() => {}}>
           <View style={styles.grip} />
           <Text style={[styles.pickerTitle, f(800)]}>{kind === "pickup" ? tr("selectPickup") : tr("selectDrop")}</Text>
+          <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
+            <Pressable style={[styles.placeRow, { flex: 1, marginBottom: 0 }]} onPress={useCurrent}>
+              <Icon name="locate" size={20} color={colors.primary} />
+              <Text style={[styles.placeName, f(800)]}>{tr("useCurrentLocation")}</Text>
+            </Pressable>
+            <Pressable style={[styles.placeRow, { flex: 1, marginBottom: 0 }]} onPress={() => setMapOpen(true)}>
+              <Icon name="pin" size={20} color={colors.primary} />
+              <Text style={[styles.placeName, f(800)]}>{tr("pickOnMap")}</Text>
+            </Pressable>
+          </View>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
             {DEMO_PLACES.map(p => {
               const isOther = p.id === other.id;
@@ -129,6 +146,8 @@ export function PlacePicker({ visible, kind, draft, setDraft, onClose }:
           </ScrollView>
         </Pressable>
       </Pressable>
+      <MapPicker visible={mapOpen} kind={kind} initial={selected} onClose={() => setMapOpen(false)}
+        onConfirm={(p) => { setMapOpen(false); applyPlace(p); }} />
     </Modal>
   );
 }

@@ -1,0 +1,159 @@
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import MapView, { UrlTile, type Region } from "react-native-maps";
+import * as Location from "expo-location";
+import Svg, { Circle, Path } from "react-native-svg";
+import { colors, type Place } from "@vahanax/shared";
+import { Icon, PrimaryButton, useF, useT, useToast } from "./ui";
+
+/**
+ * Porter-style full-screen location picker: move/zoom the map under a
+ * fixed centre pin, tap the target button for current GPS location, then
+ * confirm. Reverse-geocodes the centre to a place name (native geocoder,
+ * no API key). Tiles are OpenStreetMap (free) for now.
+ */
+export async function currentPlace(kind: "pickup" | "drop"): Promise<Place> {
+  const { status } = await Location.requestForegroundPermissionsAsync();
+  if (status !== "granted") throw new Error("denied");
+  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  return placeFromCoords(kind, pos.coords.latitude, pos.coords.longitude);
+}
+
+export async function placeFromCoords(kind: "pickup" | "drop", latitude: number, longitude: number): Promise<Place> {
+  let name = "Selected location";
+  let note = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+  try {
+    const [addr] = await Location.reverseGeocodeAsync({ latitude, longitude });
+    if (addr) {
+      name = addr.city || addr.subregion || addr.district || addr.name || name;
+      note = [addr.street, addr.city, addr.region, addr.postalCode].filter(Boolean).join(", ") || note;
+    }
+  } catch { /* keep coordinates as the note */ }
+  return {
+    id: `${kind}-${latitude.toFixed(5)}-${longitude.toFixed(5)}`,
+    name, noteEn: note, noteTe: note, x: 0, y: 0, latitude, longitude,
+  };
+}
+
+export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
+  { visible: boolean; kind: "pickup" | "drop"; initial: Place; onClose: () => void; onConfirm: (p: Place) => void }) {
+  const tr = useT(); const f = useF(); const toast = useToast();
+  const mapRef = useRef<MapView | null>(null);
+  const [region, setRegion] = useState<Region>({
+    latitude: initial.latitude, longitude: initial.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02,
+  });
+  const [busy, setBusy] = useState(false);
+  const [label, setLabel] = useState(initial.name);
+
+  useEffect(() => {
+    if (visible) {
+      setRegion({ latitude: initial.latitude, longitude: initial.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 });
+      setLabel(initial.name);
+    }
+  }, [visible, initial]);
+
+  const goCurrent = async () => {
+    setBusy(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") { toast(tr("locationDenied")); return; }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const r = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 };
+      setRegion(r);
+      mapRef.current?.animateToRegion(r, 600);
+    } catch { toast(tr("locationDenied")); } finally { setBusy(false); }
+  };
+
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      const place = await placeFromCoords(kind, region.latitude, region.longitude);
+      onConfirm(place);
+    } finally { setBusy(false); }
+  };
+
+  const pinColor = kind === "pickup" ? colors.pickupGreen : colors.red;
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "#F2F0E9" }}>
+        <MapView
+          ref={mapRef}
+          style={StyleSheet.absoluteFill}
+          mapType="none"
+          region={region}
+          onRegionChangeComplete={(r) => {
+            setRegion(r);
+            Location.reverseGeocodeAsync({ latitude: r.latitude, longitude: r.longitude })
+              .then(([a]) => { if (a) setLabel(a.city || a.subregion || a.district || a.name || label); })
+              .catch(() => undefined);
+          }}
+          showsUserLocation
+          showsMyLocationButton={false}
+          showsCompass={false}
+          toolbarEnabled={false}
+        >
+          <UrlTile urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png" maximumZ={19} flipY={false} shouldReplaceMapContent />
+        </MapView>
+
+        {/* fixed centre pin + tooltip, Porter style */}
+        <View pointerEvents="none" style={styles.pinWrap}>
+          <View style={styles.tooltip}>
+            <Text style={[styles.tooltipText, f(700)]}>{kind === "pickup" ? tr("goodsPickedHere") : tr("goodsDeliveredHere")}</Text>
+          </View>
+          <View style={styles.tooltipArrow} />
+          <Svg width={52} height={64} viewBox="0 0 52 64">
+            <Path d="M26 62C26 62 4 38 4 22a22 22 0 1 1 44 0C48 38 26 62 26 62Z" fill={pinColor} />
+            <Circle cx="26" cy="22" r="13" fill="#fff" opacity="0.18" />
+            {kind === "pickup"
+              ? <Path d="M26 30V14M19 21l7-7 7 7" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              : <Path d="M26 14v16M19 23l7 7 7-7" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none" />}
+          </Svg>
+          <View style={styles.pinShadow} />
+        </View>
+
+        <Pressable style={styles.backBtn} onPress={onClose}>
+          <Icon name="chevronLeft" size={22} color={colors.ink} />
+        </Pressable>
+
+        <Pressable style={styles.targetBtn} onPress={goCurrent}>
+          {busy ? <ActivityIndicator color={colors.primary} /> : (
+            <Svg width={26} height={26} viewBox="0 0 24 24">
+              <Circle cx="12" cy="12" r="6.5" stroke={colors.ink} strokeWidth="2" fill="none" />
+              <Circle cx="12" cy="12" r="2.4" fill={colors.ink} />
+              <Path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke={colors.ink} strokeWidth="2" strokeLinecap="round" />
+            </Svg>
+          )}
+        </Pressable>
+
+        <View style={styles.bottom}>
+          <View style={styles.labelCard}>
+            <View style={[styles.labelDot, { backgroundColor: pinColor }]}>
+              <Icon name={kind === "pickup" ? "arrowUp" : "arrowDown"} size={14} color="#fff" />
+            </View>
+            <Text style={[styles.labelText, f(800)]} numberOfLines={1}>{label}</Text>
+          </View>
+          <PrimaryButton
+            label={kind === "pickup" ? tr("confirmPickupLocation") : tr("confirmDropLocation")}
+            onPress={confirm}
+          />
+        </View>
+        <Text style={styles.attribution}>© OpenStreetMap contributors</Text>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  pinWrap: { position: "absolute", top: "50%", left: "50%", marginLeft: -110, marginTop: -150, width: 220, alignItems: "center" },
+  tooltip: { backgroundColor: "#1F2A37", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  tooltipText: { color: "#fff", fontSize: 13.5, textAlign: "center" },
+  tooltipArrow: { width: 0, height: 0, borderLeftWidth: 8, borderRightWidth: 8, borderTopWidth: 10, borderLeftColor: "transparent", borderRightColor: "transparent", borderTopColor: "#1F2A37", marginBottom: 2 },
+  pinShadow: { width: 26, height: 7, borderRadius: 4, backgroundColor: "rgba(11,87,208,0.35)", marginTop: -4 },
+  backBtn: { position: "absolute", top: 56, left: 16, width: 48, height: 48, borderRadius: 24, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#101828", shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
+  targetBtn: { position: "absolute", right: 16, bottom: 196, width: 56, height: 56, borderRadius: 28, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#101828", shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
+  bottom: { position: "absolute", left: 16, right: 16, bottom: 28, gap: 12 },
+  labelCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, shadowColor: "#101828", shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
+  labelDot: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  labelText: { flex: 1, fontSize: 15.5, color: colors.ink },
+  attribution: { position: "absolute", left: 8, bottom: 6, fontSize: 9, color: "rgba(16,24,40,0.55)", backgroundColor: "rgba(255,255,255,0.65)", paddingHorizontal: 4, borderRadius: 3, overflow: "hidden" },
+});

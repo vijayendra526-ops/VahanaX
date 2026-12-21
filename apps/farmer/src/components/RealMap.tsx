@@ -142,8 +142,8 @@ export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height
           onMapReady={() => mapRef.current?.fitToCoordinates([from, to], {
             edgePadding: { top: 64, right: 64, bottom: 44, left: 64 }, animated: false,
           })}
-          scrollEnabled={false}
-          zoomEnabled={false}
+          scrollEnabled
+          zoomEnabled
           rotateEnabled={false}
           pitchEnabled={false}
           showsCompass={false}
