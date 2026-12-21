@@ -1,8 +1,39 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { colors, estimateFare, formatRupees, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type StringKey } from "@vahanax/shared";
+import { colors, estimateFare, formatRupees, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type StringKey } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { DEMO_DRIVER, TRIP_OTP, api } from "../services/mockApi";
+
+// Real-mode data: bookings from Supabase. Mock mode never calls this
+// (screens keep the exact approved demo rows).
+const REAL = api.mode === "supabase";
+function useRealBookings() {
+  const [bookings, setBookings] = useState<Booking[] | null>(null);
+  useEffect(() => {
+    if (!REAL) return;
+    let live = true;
+    api.listBookings()
+      .then(list => { if (live) setBookings([...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt))); })
+      .catch(() => { if (live) setBookings([]); });
+    return () => { live = false; };
+  }, []);
+  return bookings;
+}
+const LIVE_STATUSES = ["requested", "accepted", "arriving_pickup", "loading", "on_the_way"];
+const bookingKind = (b: Booking) => LIVE_STATUSES.includes(b.status) ? "live" : b.status === "delivered" ? "done" : "cancelled";
+const bookingDate = (iso: string, lang: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(lang === "te" ? "te-IN" : "en-IN", { day: "numeric", month: "short", year: "numeric" });
+};
+function EmptyCard({ title, sub }: { title: string; sub: string }) {
+  const f = useF();
+  return (
+    <View style={styles.emptyCard}>
+      <Text style={[styles.emptyTitle, f(800)]}>{title}</Text>
+      <Text style={[styles.emptySub, f(600)]}>{sub}</Text>
+    </View>
+  );
+}
 
 // ---------------- Finding driver ----------------
 // Mock mode: exact approved demo — driver "found" after 3.2s.
@@ -21,7 +52,7 @@ export function FindingScreen({ draft, booking, onCancel, onFound }: any) {
     const found = (b?: any) => {
       if (foundRef.current) return;
       foundRef.current = true;
-      toast(tr("driverFoundToast"));
+      toast(REAL ? tr("driverAssignedGeneric") : tr("driverFoundToast"));
       onFound(b);
     };
     if (api.mode !== "supabase" || !booking) {
@@ -99,34 +130,36 @@ export function AssignedScreen({ draft, go }: any) {
         <View style={styles.pad}>
           <Card style={{ borderRadius: 18 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-              <Avatar letter="S" />
+              <Avatar letter={REAL ? tr("driverAssignedGeneric").charAt(0) : "S"} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.driverName, f(800)]}>{tr("driverName")}</Text>
-                <Text style={[styles.driverSub, f(600)]}>{tr(`vehicle_${draft.vehicleType}` as StringKey)} · ★ {DEMO_DRIVER.rating} · {DEMO_DRIVER.trips} {tr("trips")}</Text>
-                <Plate />
+                <Text style={[styles.driverName, f(800)]}>{REAL ? tr("driverAssignedGeneric") : tr("driverName")}</Text>
+                <Text style={[styles.driverSub, f(600)]}>{REAL
+                  ? tr(`vehicle_${draft.vehicleType}` as StringKey)
+                  : `${tr(`vehicle_${draft.vehicleType}` as StringKey)} · ★ ${DEMO_DRIVER.rating} · ${DEMO_DRIVER.trips} ${tr("trips")}`}</Text>
+                {!REAL && <Plate />}
               </View>
             </View>
             <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-              <Pressable style={styles.callBtn} onPress={() => toast(tr("callDriverToast"))}>
+              <Pressable style={styles.callBtn} onPress={() => toast(REAL ? tr("callDriverUnavailable") : tr("callDriverToast"))}>
                 <Icon name="phone" size={18} color="#fff" /><Text style={[styles.callText, f(800)]}>{tr("call")}</Text>
               </Pressable>
-              <Pressable style={styles.msgBtn} onPress={() => toast(tr("chatDriverToast"))}>
+              <Pressable style={styles.msgBtn} onPress={() => toast(REAL ? tr("messageDriverUnavailable") : tr("chatDriverToast"))}>
                 <Icon name="chat" size={18} color={colors.ink} /><Text style={[styles.msgText, f(800)]}>{tr("message")}</Text>
               </Pressable>
             </View>
           </Card>
-          <View style={styles.otpBanner}>
+          {!REAL && <View style={styles.otpBanner}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.otpBannerTitle, f(800)]}>{tr("tripStartOtp")}</Text>
               <Text style={[styles.otpBannerSub, f(600)]}>{tr("tripOtpSub")}</Text>
             </View>
             <Text style={[styles.otpCode, f(800)]}>{TRIP_OTP}</Text>
-          </View>
+          </View>}
           <Card style={{ borderRadius: 18, marginTop: 12 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
               <View>
-                <Text style={[styles.etaBig, f(800)]}>{tr("eta12")}</Text>
-                <Text style={[styles.driverSub, f(600)]}>{tr("etaSub")}</Text>
+                <Text style={[styles.etaBig, f(800), REAL && { fontSize: 18 }]}>{REAL ? tr("driverOnWay") : tr("eta12")}</Text>
+                <Text style={[styles.driverSub, f(600)]}>{REAL ? tr("driverOnWaySub") : tr("etaSub")}</Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[styles.etaBig, f(800)]}>{formatRupees(fare.total)}</Text>
@@ -142,13 +175,27 @@ export function AssignedScreen({ draft, go }: any) {
 }
 
 // ---------------- Live tracking (farmer) ----------------
-export function TrackingScreen({ draft, go }: any) {
+export function TrackingScreen({ draft, booking, go }: any) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const [progress, setProgress] = useState(8);
+  const [realStatus, setRealStatus] = useState<string | null>(booking?.status ?? null);
   const doneRef = useRef(false);
   useEffect(() => {
+    if (REAL) return; // real progress comes from booking status below
     const id = setInterval(() => setProgress(p => Math.min(100, p + 1.1)), 320);
     return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (!REAL || !booking) return;
+    const byStatus: Record<string, number> = { requested: 5, accepted: 15, arriving_pickup: 30, loading: 45, on_the_way: 70, delivered: 100, cancelled: 0 };
+    const apply = (b: Booking) => { if (b.id === booking.id) { setRealStatus(b.status); setProgress(byStatus[b.status] ?? 5); } };
+    apply(booking);
+    const unsubscribe = api.subscribeBooking(booking.id, apply);
+    const poll = setInterval(() => {
+      api.listBookings().then(list => { const b = list.find(x => x.id === booking.id); if (b) apply(b); }).catch(() => undefined);
+    }, 8000);
+    return () => { unsubscribe(); clearInterval(poll); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (progress >= 100 && !doneRef.current) {
@@ -168,7 +215,7 @@ export function TrackingScreen({ draft, go }: any) {
           <View style={styles.grip} />
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
             <View>
-              <Text style={[styles.trackEta, f(800)]}>{eta} {tr("min")}</Text>
+              <Text style={[styles.trackEta, f(800), REAL && { fontSize: 22 }]}>{REAL && realStatus ? tr(`status_${realStatus}` as StringKey) : `${eta} ${tr("min")}`}</Text>
               <Text style={[styles.trackSub, f(600)]}>{tr("toReach", { place: draft.drop.name })}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
@@ -192,21 +239,23 @@ export function TrackingScreen({ draft, go }: any) {
           </View>
           <Card style={{ borderRadius: 18, marginTop: 16 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 13 }}>
-              <Avatar letter="S" size={50} />
+              <Avatar letter={REAL ? tr("driverAssignedGeneric").charAt(0) : "S"} size={50} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.driverName, f(800)]}>{tr("driverName")}</Text>
-                <Text style={[styles.driverSub, f(600)]}>{tr(`vehicle_${draft.vehicleType}` as StringKey)} · ★ {DEMO_DRIVER.rating}</Text>
-                <Plate />
+                <Text style={[styles.driverName, f(800)]}>{REAL ? tr("driverAssignedGeneric") : tr("driverName")}</Text>
+                <Text style={[styles.driverSub, f(600)]}>{REAL
+                  ? tr(`vehicle_${draft.vehicleType}` as StringKey)
+                  : `${tr(`vehicle_${draft.vehicleType}` as StringKey)} · ★ ${DEMO_DRIVER.rating}`}</Text>
+                {!REAL && <Plate />}
               </View>
             </View>
           </Card>
           <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-            <Pressable style={[styles.msgBtn, { flex: 1 }]} onPress={() => toast(tr("shareToast"))}>
+            <Pressable style={[styles.msgBtn, { flex: 1 }]} onPress={() => toast(REAL ? tr("shareTripUnavailable") : tr("shareToast"))}>
               <Icon name="share" size={18} color={colors.ink} /><Text style={[styles.msgText, f(800)]}>{tr("shareTrip")}</Text>
             </Pressable>
-            <Pressable style={[styles.msgBtn, { flex: 1 }]} onPress={() => setProgress(100)}>
+            {!REAL && <Pressable style={[styles.msgBtn, { flex: 1 }]} onPress={() => setProgress(100)}>
               <Icon name="ff" size={18} color={colors.ink} /><Text style={[styles.msgText, f(800)]}>{tr("fastForward")}</Text>
-            </Pressable>
+            </Pressable>}
           </View>
         </View>
       </ScrollView>
@@ -248,27 +297,41 @@ export function CompleteScreen({ draft, go }: any) {
 // ---------------- Bookings ----------------
 export function BookingsScreen({ draft, go }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
+  const realBookings = useRealBookings();
   const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
   const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
-  const rows = [
+  const demoRows = [
     { status: "live", when: tr("today"), route: `${draft.pickup.name} → ${draft.drop.name}`, meta: `${tr(`goods_${draft.goodsType}` as StringKey)} ${weightLabel(lang, draft.weightKg)} · ${tr(`vehicle_${draft.vehicleType}` as StringKey)}`, fare: formatRupees(fare.total), link: tr("track") },
     { status: "done", when: tr("dec12"), route: "Bantumilli → Machilipatnam", meta: `${tr("goods_coconut")} ${weightLabel(lang, 2000)} · ${tr("vehicle_pickup")}`, fare: "₹1,180", link: "★ 5" },
     { status: "done", when: tr("dec5"), route: "Kaikalur → Gudivada", meta: `${tr("goods_paddy")} ${weightLabel(lang, 3000)} · ${tr("vehicle_tractor_trolley")}`, fare: "₹1,300", link: "★ 4" },
     { status: "cancelled", when: tr("nov28"), route: "Pamarru → Vijayawada Outskirts", meta: `${tr("goods_turmeric")} 800 ${tr("kg")} · ${tr("vehicle_mini_truck")}`, fare: "—", link: "" },
   ] as const;
-  const pill = (status: string) => status === "live"
-    ? { bg: "#FFF3D6", fg: "#9A6A00", label: tr("liveTrip") }
-    : status === "done" ? { bg: colors.greenTint, fg: colors.greenDark, label: tr("completed") }
-    : { bg: colors.roseTint, fg: colors.redText, label: tr("cancelled") };
+  const rows = REAL
+    ? (realBookings ?? []).map(b => ({
+        status: bookingKind(b),
+        when: bookingDate(b.createdAt, lang),
+        route: `${b.pickup.name} → ${b.drop.name}`,
+        meta: `${tr(`goods_${b.goodsType}` as StringKey)} ${weightLabel(lang, b.weightKg)} · ${tr(`vehicle_${b.vehicleType}` as StringKey)}`,
+        fare: b.status === "cancelled" ? "—" : formatRupees(b.fare.total),
+        link: bookingKind(b) === "live" ? tr("track") : "",
+        label: tr(`status_${b.status}` as StringKey),
+      }))
+    : demoRows.map(r => ({ ...r, label: "" }));
+  const pill = (status: string, label: string) => status === "live"
+    ? { bg: "#FFF3D6", fg: "#9A6A00", label: label || tr("liveTrip") }
+    : status === "done" ? { bg: colors.greenTint, fg: colors.greenDark, label: label || tr("completed") }
+    : { bg: colors.roseTint, fg: colors.redText, label: label || tr("cancelled") };
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <AppHead title={tr("myBookings")} sub={tr("bookingsSub")} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.pad}>
+        {REAL && realBookings === null && <EmptyCard title={tr("loadingBookings")} sub="" />}
+        {REAL && realBookings !== null && rows.length === 0 && <EmptyCard title={tr("noBookings")} sub={tr("noBookingsSub")} />}
         {rows.map((r, i) => {
-          const p = pill(r.status);
+          const p = pill(r.status, r.label);
           return (
             <Pressable key={i} style={styles.bookingCard}
-              onPress={() => r.status === "live" ? go("tracking") : toast(tr("tripDetailsToast"))}>
+              onPress={() => r.status === "live" ? go("tracking") : toast(REAL ? tr("receiptToast", { route: r.route, fare: r.fare }) : tr("tripDetailsToast"))}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                 <View style={[styles.statusPill, { backgroundColor: p.bg }]}>
                   <Text style={[styles.statusText, f(800), { color: p.fg }]}>{p.label}</Text>
@@ -291,7 +354,9 @@ export function BookingsScreen({ draft, go }: any) {
 
 // ---------------- Wallet ----------------
 export function WalletScreen({ go }: any) {
-  const tr = useT(); const f = useF(); const toast = useToast();
+  const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
+  const realBookings = useRealBookings();
+  const paidTrips = (realBookings ?? []).filter(b => b.status === "delivered");
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <AppHead title={tr("wallet")} />
@@ -299,15 +364,27 @@ export function WalletScreen({ go }: any) {
         <View style={styles.walletHero}>
           <GradientFill from={colors.navy} to={colors.primary} y2={0.4} />
           <Text style={[styles.walletLabel, f(700)]}>{tr("walletBalance")}</Text>
-          <Text style={[styles.walletAmount, f(800)]}>₹640</Text>
-          <Text style={[styles.walletCoins, f(600)]}>{tr("walletCoins")}</Text>
+          <Text style={[styles.walletAmount, f(800)]}>{REAL ? "₹0" : "₹640"}</Text>
+          <Text style={[styles.walletCoins, f(600)]}>{REAL ? tr("walletCoinsReal") : tr("walletCoins")}</Text>
         </View>
         <Text style={[styles.sectionLabel, f(800)]}>{tr("recentActivity")}</Text>
-        <MenuList items={[
-          { icon: "gift", title: tr("cashbackFirst"), right: "+₹100", rightColor: colors.green, onPress: () => toast(tr("cashbackFirst")) },
-          { icon: "truck", title: tr("tripPayment"), right: "−₹720", onPress: () => toast(tr("tripPayment")) },
-        ]} />
-        <Pressable onPress={() => go("home")} style={[styles.rewardsBanner, { marginTop: 18 }]}>
+        {REAL ? (
+          paidTrips.length === 0
+            ? <EmptyCard title={tr("noPayments")} sub={tr("noPaymentsSub")} />
+            : <MenuList items={paidTrips.map(b => ({
+                icon: "truck" as const,
+                title: `${b.pickup.name} → ${b.drop.name}`,
+                sub: bookingDate(b.createdAt, lang),
+                right: `−${formatRupees(b.fare.total)}`,
+                onPress: () => toast(tr("receiptToast", { route: `${b.pickup.name} → ${b.drop.name}`, fare: formatRupees(b.fare.total) })),
+              }))} />
+        ) : (
+          <MenuList items={[
+            { icon: "gift", title: tr("cashbackFirst"), right: "+₹100", rightColor: colors.green, onPress: () => toast(tr("cashbackFirst")) },
+            { icon: "truck", title: tr("tripPayment"), right: "−₹720", onPress: () => toast(tr("tripPayment")) },
+          ]} />
+        )}
+        {!REAL && <Pressable onPress={() => go("home")} style={[styles.rewardsBanner, { marginTop: 18 }]}>
           <GradientFill from={colors.rewardsFrom} to={colors.rewardsTo} />
           <View style={styles.coin}><Text style={[styles.coinText, f(800)]}>X</Text></View>
           <View style={{ flex: 1 }}>
@@ -315,7 +392,7 @@ export function WalletScreen({ go }: any) {
             <Text style={[styles.rewardsSub, f(600)]}>{tr("rewardsSub")}</Text>
           </View>
           <Text style={[styles.rewardsArrow, f(800)]}>→</Text>
-        </Pressable>
+        </Pressable>}
       </ScrollView>
     </View>
   );
@@ -323,7 +400,9 @@ export function WalletScreen({ go }: any) {
 
 // ---------------- Payments ----------------
 export function PaymentsScreen({ draft, setDraft }: any) {
-  const tr = useT(); const f = useF(); const toast = useToast();
+  const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
+  const realBookings = useRealBookings();
+  const paidTrips = (realBookings ?? []).filter(b => b.status === "delivered");
   const methods = [
     { id: "upi" as const, icon: "upi" as const, title: tr("upi"), sub: tr("upiSub") },
     { id: "cash" as const, icon: "cash" as const, title: tr("cash"), sub: tr("cashSub") },
@@ -349,22 +428,36 @@ export function PaymentsScreen({ draft, setDraft }: any) {
           );
         })}
         <View style={{ marginTop: 6 }}>
-          <GhostButton label={tr("addPayment")} onPress={() => toast(tr("comingSoon", { item: tr("addPayment") }))} />
+          <GhostButton label={tr("addPayment")} onPress={() => toast(REAL ? tr("paymentMethodsRealToast") : tr("comingSoon", { item: tr("addPayment") }))} />
         </View>
         <Text style={[styles.sectionLabel, f(800)]}>{tr("paymentHistory")}</Text>
-        <MenuList items={[
-          { icon: "upi", title: "Kaikalur → Gudivada", sub: tr("upi"), right: "₹720", onPress: () => toast(tr("viewReceipt")) },
-          { icon: "cash", title: "Bantumilli → Machilipatnam", sub: tr("cash"), right: "₹1,180", onPress: () => toast(tr("viewReceipt")) },
-        ]} />
+        {REAL ? (
+          paidTrips.length === 0
+            ? <EmptyCard title={tr("noPayments")} sub={tr("noPaymentsSub")} />
+            : <MenuList items={paidTrips.map(b => ({
+                icon: b.paymentMethod,
+                title: `${b.pickup.name} → ${b.drop.name}`,
+                sub: `${b.paymentMethod === "upi" ? tr("upi") : tr("cash")} · ${bookingDate(b.createdAt, lang)}`,
+                right: formatRupees(b.fare.total),
+                onPress: () => toast(tr("receiptToast", { route: `${b.pickup.name} → ${b.drop.name}`, fare: formatRupees(b.fare.total) })),
+              }))} />
+        ) : (
+          <MenuList items={[
+            { icon: "upi", title: "Kaikalur → Gudivada", sub: tr("upi"), right: "₹720", onPress: () => toast(tr("viewReceipt")) },
+            { icon: "cash", title: "Bantumilli → Machilipatnam", sub: tr("cash"), right: "₹1,180", onPress: () => toast(tr("viewReceipt")) },
+          ]} />
+        )}
       </ScrollView>
     </View>
   );
 }
 
 // ---------------- Account ----------------
-export function AccountScreen({ go, onLogout }: any) {
+export function AccountScreen({ draft, go, onLogout }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang, setLang } = useLang();
   const [real, setReal] = useState<{ name: string | null; phone: string | null } | null>(null);
+  const realBookings = useRealBookings();
+  const savedReal = formatRupees((realBookings ?? []).filter(b => b.status === "delivered").reduce((sum, b) => sum + (b.fare.discount || 0), 0));
   useEffect(() => { if (api.mode === "supabase") api.profile().then(setReal).catch(() => undefined); }, []);
   const displayName = api.mode === "supabase" ? (real?.name || "VahanaX Farmer") : tr("farmerName");
   const displaySub = api.mode === "supabase" ? (real?.phone || "") : tr("farmerProfileSub");
@@ -382,18 +475,19 @@ export function AccountScreen({ go, onLogout }: any) {
           </View>
         </View>
         <View style={styles.statGrid}>
-          <Stat value={api.mode === "supabase" ? "0" : "14"} label={tr("statTrips")} />
+          <Stat value={REAL ? String(realBookings?.length ?? 0) : "14"} label={tr("statTrips")} />
           <Stat value={api.mode === "supabase" ? "—" : "4.9"} label={tr("statRating")} />
-          <Stat value={api.mode === "supabase" ? "₹0" : "₹640"} label={tr("statSaved")} />
+          <Stat value={REAL ? savedReal : "₹640"} label={tr("statSaved")} />
         </View>
         <Text style={[styles.sectionLabel, f(800), { marginTop: 2 }]}>{tr("settings")}</Text>
         <MenuList items={[
           { icon: "globe", title: tr("language"), sub: lang === "te" ? tr("telugu") : tr("english"), onPress: () => setLang(lang === "te" ? "en" : "te") },
-          { icon: "pin", title: tr("savedLocations"), sub: tr("savedLocationsSub"), onPress: soon(tr("savedLocations")) },
+          { icon: "pin", title: tr("savedLocations"), sub: REAL && draft ? `${draft.pickup.name} → ${draft.drop.name}` : tr("savedLocationsSub"),
+            onPress: REAL ? () => toast(tr("savedLocationsToast", { pickup: draft?.pickup.name ?? "", drop: draft?.drop.name ?? "" })) : soon(tr("savedLocations")) },
           { icon: "wallet", title: tr("payments"), sub: tr("paymentsSub"), onPress: () => go("payments") },
-          { icon: "doc", title: tr("invoices"), sub: tr("invoicesSub"), onPress: soon(tr("invoices")) },
-          { icon: "help", title: tr("support"), sub: tr("supportSub"), onPress: soon(tr("support")) },
-          { icon: "shield", title: tr("safety"), sub: tr("safetySub"), onPress: soon(tr("safety")) },
+          { icon: "doc", title: tr("invoices"), sub: tr("invoicesSub"), onPress: REAL ? () => go("bookings") : soon(tr("invoices")) },
+          { icon: "help", title: tr("support"), sub: tr("supportSub"), onPress: REAL ? () => toast(tr("supportToastReal")) : soon(tr("support")) },
+          { icon: "shield", title: tr("safety"), sub: tr("safetySub"), onPress: REAL ? () => toast(tr("safetyToastReal")) : soon(tr("safety")) },
         ]} />
         <View style={{ marginTop: 18 }}><GhostButton label={tr("logout")} onPress={onLogout} /></View>
       </ScrollView>
@@ -449,6 +543,9 @@ const styles = StyleSheet.create({
   completeSub: { fontSize: 14, color: colors.muted, marginTop: 6, textAlign: "center" },
   rateLabel: { fontSize: 15, color: colors.ink, marginTop: 22, marginBottom: 4, textAlign: "center" },
   rateHint: { fontSize: 13, color: colors.muted2, marginTop: 4, textAlign: "center" },
+  emptyCard: { backgroundColor: "#fff", borderRadius: 18, padding: 20, alignItems: "center", marginBottom: 12, ...shadows.cardShadow },
+  emptyTitle: { fontSize: 16, color: colors.ink, textAlign: "center" },
+  emptySub: { fontSize: 13.5, lineHeight: 20, color: colors.muted, textAlign: "center", marginTop: 5 },
   bookingCard: { backgroundColor: "#fff", borderRadius: 18, padding: 16, marginBottom: 12, ...shadows.cardShadow },
   statusPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   statusText: { fontSize: 11.5 },

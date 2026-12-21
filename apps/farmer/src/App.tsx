@@ -102,12 +102,12 @@ function FarmerApp() {
         onCancel={cancelFinding}
         onFound={(b?: Booking) => { if (b) setBooking(b); go("assigned"); }} />}
       {screen === "assigned" && <AssignedScreen draft={draft} go={go} />}
-      {screen === "tracking" && <TrackingScreen draft={draft} go={go} />}
+      {screen === "tracking" && <TrackingScreen draft={draft} booking={booking} go={go} />}
       {screen === "complete" && <CompleteScreen draft={draft} go={go} />}
       {screen === "bookings" && <BookingsScreen draft={draft} go={go} />}
       {screen === "wallet" && <WalletScreen go={go} />}
       {screen === "payments" && <PaymentsScreen draft={draft} setDraft={setDraft} />}
-      {screen === "account" && <AccountScreen go={go} onLogout={async () => { await api.signOut().catch(() => undefined); go("login"); }} />}
+      {screen === "account" && <AccountScreen draft={draft} go={go} onLogout={async () => { await api.signOut().catch(() => undefined); go("login"); }} />}
       {showTabs && (
         <BottomNav active={screen} onSelect={k => go(k as FarmerScreen)} tabs={[
           { key: "home", icon: "home", label: tr("home") },

@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, VEHICLES, colors, estimateFare, formatRupees, placeDistanceKm, recommendVehicle, weightLabel,
-  type GoodsType, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
+  type Booking, type GoodsType, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
 import { MapPicker, currentPlace } from "../components/MapPicker";
+import { api } from "../services/mockApi";
 
 const GOODS_ICON: Record<GoodsType, IconName> = {
   paddy: "wheat", maize: "leaf", banana: "banana", coconut: "circle", chilli: "flame",
@@ -14,7 +15,18 @@ export const goodsIcon = (g: GoodsType) => GOODS_ICON[g];
 
 // ---------------- Home ----------------
 export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDraft: (d: BookingDraft) => void; go: (s: any) => void }) {
-  const tr = useT(); const f = useF();
+  const tr = useT(); const f = useF(); const { lang } = useLang();
+  const REAL = api.mode === "supabase";
+  const [latest, setLatest] = useState<Booking | null>(null);
+  useEffect(() => {
+    if (!REAL) return;
+    let live = true;
+    api.listBookings()
+      .then(list => { if (live && list.length) setLatest([...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]); })
+      .catch(() => undefined);
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [picker, setPicker] = useState<null | "pickup">(null);
   const pick = (serviceType: BookingDraft["serviceType"]) => { setDraft({ ...draft, serviceType }); go("route"); };
   return (
@@ -50,7 +62,7 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
               <Text style={[styles.tileSub, f(600)]}>{tr("outstationSub")}</Text>
             </Pressable>
           </View>
-          <Pressable onPress={() => go("wallet")} style={styles.rewards}>
+          {!REAL && <Pressable onPress={() => go("wallet")} style={styles.rewards}>
             <GradientFill from={colors.rewardsFrom} to={colors.rewardsTo} />
             <View style={styles.coin}><Text style={[styles.coinText, f(800)]}>X</Text></View>
             <View style={{ flex: 1 }}>
@@ -58,7 +70,8 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
               <Text style={[styles.rewardsSub, f(600)]}>{tr("rewardsSub")}</Text>
             </View>
             <Text style={[styles.rewardsArrow, f(800)]}>→</Text>
-          </Pressable>
+          </Pressable>}
+          {!REAL && <>
           <Text style={[styles.announceLabel, f(800)]}>{tr("announcements")}</Text>
           <View style={styles.announceCard}>
             <View style={styles.megaBox}>
@@ -74,17 +87,27 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
             <View style={[styles.annDot, { backgroundColor: colors.muted }]} />
             <View style={styles.annDot} />
           </View>
+          </>}
+          {(!REAL || latest) && <>
           <Text style={[styles.bookAgainLabel, f(800)]}>{tr("bookAgain")}</Text>
           <View style={styles.bookAgainCard}>
-            <Icon name="wheat" size={24} color={colors.primary} />
+            <Icon name={REAL && latest ? goodsIcon(latest.goodsType) : "wheat"} size={24} color={colors.primary} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.bookAgainTitle, f(800)]}>{tr("bookAgainRoute")}</Text>
-              <Text style={[styles.bookAgainSub, f(600)]}>{tr("bookAgainSub")}</Text>
+              <Text style={[styles.bookAgainTitle, f(800)]}>{REAL && latest ? `${latest.pickup.name} → ${latest.drop.name}` : tr("bookAgainRoute")}</Text>
+              <Text style={[styles.bookAgainSub, f(600)]}>{REAL && latest
+                ? `${tr(`goods_${latest.goodsType}` as StringKey)} · ${weightLabel(lang, latest.weightKg)} · ${tr(`vehicle_${latest.vehicleType}` as StringKey)}`
+                : tr("bookAgainSub")}</Text>
             </View>
-            <Pressable style={styles.rebookBtn} onPress={() => go("route")}>
+            <Pressable style={styles.rebookBtn} onPress={() => {
+              if (REAL && latest) setDraft({ ...draft, serviceType: latest.serviceType, pickup: latest.pickup, drop: latest.drop,
+                goodsType: latest.goodsType, weightKg: latest.weightKg, vehicleType: latest.vehicleType,
+                loadingHelp: latest.loadingHelp, paymentMethod: latest.paymentMethod });
+              go("route");
+            }}>
               <Text style={[styles.rebookText, f(800)]}>{tr("rebook")}</Text>
             </Pressable>
           </View>
+          </>}
         </View>
       </ScrollView>
       <MapPicker visible={picker !== null} kind="pickup" initial={draft.pickup} onClose={() => setPicker(null)}
