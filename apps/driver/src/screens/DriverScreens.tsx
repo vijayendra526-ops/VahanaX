@@ -159,7 +159,7 @@ export function RequestScreen({ request, onAccept, onReject }: { request: Bookin
           </View>
           <View style={styles.metaGrid}>
             <Meta label={tr("distance")} value={`${request.fare.distanceKm} ${tr("km")}`} />
-            <Meta label={tr(`goods_${request.goodsType}` as StringKey)} value={weightLabel(lang, request.weightKg)} />
+            <Meta label={tr(`goods_${request.goodsType}` as StringKey) + (request.goodsType === "seafood" && request.goodsDetail ? ` · ${tr(`seafood_${request.goodsDetail}` as StringKey)}` : "")} value={weightLabel(lang, request.weightKg)} />
             <Meta label={tr("loadingHelpShort")} value={request.loadingHelp ? (REAL ? "✓" : tr("helpers2")) : "—"} />
           </View>
           <View style={styles.earnBox}>
@@ -357,7 +357,7 @@ export function DriverCompleteScreen({ request, go }: { request: Booking; go: (s
           <View style={styles.successRing}><Icon name="check" size={40} color={colors.green} strokeWidth={3} /></View>
           <Text style={[styles.completeTitle, f(800)]}>{tr("completeTitle")}</Text>
           <Text style={[styles.completeSub, f(600)]}>
-            {request.pickup.name} → {request.drop.name} · {tr("deliveredLine", { crop: tr(`goods_${request.goodsType}` as StringKey), weight: weightLabel(lang, request.weightKg) })}
+            {request.pickup.name} → {request.drop.name} · {tr("deliveredLine", { crop: tr(`goods_${request.goodsType}` as StringKey) + (request.goodsType === "seafood" && request.goodsDetail ? ` · ${tr(`seafood_${request.goodsDetail}` as StringKey)}` : ""), weight: weightLabel(lang, request.weightKg) })}
           </Text>
         </View>
         <Card style={{ borderRadius: 18, marginTop: 20 }}>

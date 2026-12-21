@@ -3,7 +3,7 @@ import { DEMO_PLACES } from "../catalog";
 import { DEFAULT_RATE_CONFIG, estimateFare } from "../pricing";
 import { placeDistanceKm } from "../catalog";
 import type {
-  Booking, BookingStatus, GoodsType, Place, ServiceType, VehicleType, WhenType,
+  Booking, BookingStatus, GoodsType, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
 } from "../types";
 import { getBackendConfig, type BackendMode } from "./config";
 import { getSupabaseClient, type SessionStorage } from "./supabaseClient";
@@ -27,6 +27,7 @@ export interface CreateBookingInput {
   pickup: Place;
   drop: Place;
   goodsType: GoodsType;
+  goodsDetail?: SeafoodSubtype;
   weightKg: number;
   vehicleType: VehicleType;
   loadingHelp: boolean;
@@ -151,6 +152,7 @@ export function bookingRowToBooking(r: Row): Booking {
     pickup: rowToPlace("pickup", r),
     drop: rowToPlace("drop", r),
     goodsType: r.goods_type,
+    goodsDetail: r.goods_detail ?? undefined,
     weightKg: r.weight_kg,
     vehicleType: r.vehicle_type,
     fare: {
@@ -230,7 +232,10 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         pickup_lat: input.pickup.latitude, pickup_lng: input.pickup.longitude,
         drop_place_id: input.drop.id, drop_name: input.drop.name,
         drop_lat: input.drop.latitude, drop_lng: input.drop.longitude,
-        goods_type: input.goodsType, weight_kg: input.weightKg,
+        goods_type: input.goodsType,
+        // Only sent for sea food so other bookings still work before migration 0005 is run.
+        ...(input.goodsType === "seafood" && input.goodsDetail ? { goods_detail: input.goodsDetail } : {}),
+        weight_kg: input.weightKg,
         vehicle_type: input.vehicleType, distance_km: distanceKm,
         base_fare: fare.baseFare, distance_fare: fare.distanceFare,
         loading_help_fee: fare.loadingHelpFee, discount: fare.discount,

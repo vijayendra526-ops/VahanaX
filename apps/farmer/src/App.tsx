@@ -59,7 +59,7 @@ function FarmerApp() {
     try {
       const created = await mockApi.createBooking({
         serviceType: draft.serviceType, pickup: draft.pickup, drop: draft.drop,
-        goodsType: draft.goodsType, weightKg: draft.weightKg, vehicleType: draft.vehicleType,
+        goodsType: draft.goodsType, goodsDetail: draft.goodsType === "seafood" ? draft.goodsDetail : undefined, weightKg: draft.weightKg, vehicleType: draft.vehicleType,
         loadingHelp: draft.loadingHelp, paymentMethod: draft.paymentMethod, when: draft.when,
       });
       setBooking(created);

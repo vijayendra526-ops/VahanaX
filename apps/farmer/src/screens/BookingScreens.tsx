@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, weightLabel,
-  type Booking, type GoodsType, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
+import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, weightLabel,
+  type Booking, type GoodsType, type SeafoodSubtype, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
 import { MapPicker, currentPlace } from "../components/MapPicker";
@@ -123,7 +123,7 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
             </View>
             <Pressable style={styles.rebookBtn} onPress={() => {
               if (REAL && latest) setDraft({ ...draft, serviceType: latest.serviceType, pickup: latest.pickup, drop: latest.drop,
-                goodsType: latest.goodsType, weightKg: latest.weightKg, vehicleType: latest.vehicleType,
+                goodsType: latest.goodsType, goodsDetail: latest.goodsDetail, weightKg: latest.weightKg, vehicleType: latest.vehicleType,
                 loadingHelp: latest.loadingHelp, paymentMethod: latest.paymentMethod });
               go("route");
             }}>
@@ -350,13 +350,24 @@ export function LoadScreen({ draft, setDraft, go, back }: any) {
           {GOODS_TYPES.map((g: GoodsType) => {
             const on = draft.goodsType === g;
             return (
-              <Pressable key={g} onPress={() => setDraft({ ...draft, goodsType: g })} style={[styles.cropTile, on && styles.cropTileOn]}>
+              <Pressable key={g} onPress={() => setDraft({ ...draft, goodsType: g, goodsDetail: g === "seafood" ? (draft.goodsDetail ?? "fish") : undefined })} style={[styles.cropTile, on && styles.cropTileOn]}>
                 <View style={styles.cropIcon}><Icon name={GOODS_ICON[g]} size={20} color={colors.legacyBlue} /></View>
                 <Text style={[styles.cropLabel, f(800), on && { color: colors.navy }]}>{tr(`goods_${g}` as StringKey)}</Text>
               </Pressable>
             );
           })}
         </View>
+        {draft.goodsType === "seafood" ? (
+          <>
+            <Label>{tr("seafoodType")}</Label>
+            <View style={styles.chips}>
+              {SEAFOOD_SUBTYPES.map((s: SeafoodSubtype) => (
+                <Chip key={s} label={tr(`seafood_${s}` as StringKey)} selected={(draft.goodsDetail ?? "fish") === s}
+                  onPress={() => setDraft({ ...draft, goodsDetail: s })} />
+              ))}
+            </View>
+          </>
+        ) : null}
         <View style={styles.restricted}>
           <Icon name="shield" size={24} color={colors.warningIcon} />
           <View style={{ flex: 1 }}>
@@ -532,7 +543,7 @@ export function ReviewScreen({ draft, setDraft, go, back, onBook }: any) {
           <Icon name={GOODS_ICON[draft.goodsType as GoodsType]} size={22} color={colors.body2} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.goodsTitle, f(700)]}>{tr("cropType")}</Text>
-            <Text style={[styles.goodsSub, f(600)]}>{tr(`goods_${draft.goodsType}` as StringKey)} · {weightLabel(lang, draft.weightKg)} · {whenLabel}</Text>
+            <Text style={[styles.goodsSub, f(600)]}>{tr(`goods_${draft.goodsType}` as StringKey)}{draft.goodsType === "seafood" && draft.goodsDetail ? ` · ${tr(`seafood_${draft.goodsDetail}` as StringKey)}` : ""} · {weightLabel(lang, draft.weightKg)} · {whenLabel}</Text>
           </View>
           <Text style={[styles.changeGoods, f(800)]} onPress={() => go("load")}>{tr("changeGoods")}</Text>
         </View>

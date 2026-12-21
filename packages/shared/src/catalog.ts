@@ -1,4 +1,5 @@
-import type { GoodsType, Place, Vehicle } from "./types";
+import type { GoodsType, Place, SeafoodSubtype, Vehicle } from "./types";
+export const SEAFOOD_SUBTYPES: SeafoodSubtype[] = ["fish","prawns","crab","mixed"];
 export const GOODS_TYPES: GoodsType[] = ["paddy","maize","banana","coconut","chilli","vegetables","cotton","turmeric","seafood","other"];
 /** Vehicles, capacities, ETAs and dimensions exactly as in the approved prototype. */
 export const VEHICLES: Vehicle[] = [
