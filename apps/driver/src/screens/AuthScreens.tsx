@@ -89,7 +89,7 @@ function LoginMapPattern() {
 }
 export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) => void; driver?: boolean }) {
   const tr = useT(); const f = useF(); const toast = useToast();
-  const [phone, setPhone] = useState("98765 43210");
+  const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const submit = async () => {
     const digits = phone.replace(/\D/g, "");

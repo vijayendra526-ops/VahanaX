@@ -87,7 +87,8 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
           </View>
         </View>
       </ScrollView>
-      <PlacePicker visible={picker !== null} kind="pickup" draft={draft} setDraft={setDraft} onClose={() => setPicker(null)} />
+      <MapPicker visible={picker !== null} kind="pickup" initial={draft.pickup} onClose={() => setPicker(null)}
+        onConfirm={(p) => { setDraft({ ...draft, pickup: p }); setPicker(null); }} />
     </View>
   );
 }
@@ -168,10 +169,10 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
       </View>
       <Pressable style={[styles.stopBox, kind === "drop" && styles.stopBoxDrop]} onPress={() => kind !== "stop" && setPicker(kind)}>
         <Text style={[styles.stopName, f(800)]} numberOfLines={1}>
-          {kind === "pickup" ? `${tr("farmerName")} · 98765 43210` : kind === "stop" ? `${tr("stop")} · ${place.name}` : place.name}
+          {kind === "stop" ? `${tr("stop")} · ${place.name}` : place.name}
         </Text>
         <Text style={[styles.stopAddr, f(600)]} numberOfLines={1}>
-          {kind === "pickup" ? `${place.name}, ${tr("krishnaDistrict")}` : kind === "stop" ? (lang === "te" ? place.noteTe : place.noteEn) : `${place.name}, ${tr("krishnaDistrict")}`}
+          {kind === "stop" ? (lang === "te" ? place.noteTe : place.noteEn) : (place.noteEn && place.id.includes("-") ? place.noteEn : `${place.name}, ${tr("krishnaDistrict")}`)}
         </Text>
       </Pressable>
       {kind === "drop" ? (
@@ -194,7 +195,9 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
         </View>
       </ScrollView>
       <View style={styles.footer}><PrimaryButton label={tr("continue")} onPress={() => go("load")} /></View>
-      <PlacePicker visible={picker !== null} kind={picker ?? "pickup"} draft={draft} setDraft={setDraft} onClose={() => setPicker(null)} />
+      <MapPicker visible={picker !== null} kind={picker ?? "pickup"}
+        initial={picker === "drop" ? draft.drop : draft.pickup} onClose={() => setPicker(null)}
+        onConfirm={(p) => { setDraft(picker === "drop" ? { ...draft, drop: p } : { ...draft, pickup: p }); setPicker(null); }} />
     </View>
   );
 }
