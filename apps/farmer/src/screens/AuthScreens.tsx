@@ -12,7 +12,6 @@ function useKeyboardOpen(scrollRef: React.RefObject<React.ElementRef<typeof Scro
     const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
     const show = Keyboard.addListener(showEvent, (e) => {
       setOpen(true); setKbHeight(e.endCoordinates?.height ?? 0);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     });
     const hide = Keyboard.addListener(hideEvent, () => { setOpen(false); setKbHeight(0); });
     return () => { show.remove(); hide.remove(); };
@@ -24,7 +23,7 @@ function AuthShell({ children, bg }: { children: (keyboardOpen: boolean) => Reac
   const { open: keyboardOpen, kbHeight } = useKeyboardOpen(scrollRef);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: bg }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingBottom: kbHeight }}
+      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         showsVerticalScrollIndicator={false} bounces={false}>
         <Pressable style={{ flex: 1 }} onPress={Keyboard.dismiss}>{children(keyboardOpen)}</Pressable>
@@ -97,9 +96,9 @@ export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) 
     if (!/^[6-9]\d{9}$/.test(digits)) { setError(tr("invalidPhone")); return; }
     try {
       await mockApi.sendOtp(digits);
-    } catch {
+    } catch (e) {
       // Real (Supabase) mode only: SMS send failed. Mock mode never throws.
-      setError(tr("invalidPhone"));
+      setError(e instanceof Error ? e.message : tr("invalidPhone"));
       return;
     }
     if (mockApi.mode === "mock") toast(`OTP: 123456`);
@@ -164,9 +163,9 @@ export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVeri
     if (digits.join("").length !== 6) { setError(tr("invalidOtp")); return; }
     try {
       await mockApi.verifyOtp(phone, digits.join(""));
-    } catch {
+    } catch (e) {
       // Real (Supabase) mode only: wrong/expired OTP. Mock mode never throws.
-      setError(tr("invalidOtp"));
+      setError(e instanceof Error ? e.message : tr("invalidOtp"));
       return;
     }
     onVerified();
