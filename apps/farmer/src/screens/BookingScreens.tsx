@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, VEHICLES, colors, estimateFare, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, weightLabel,
-  type Booking, type GoodsType, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
+import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, weightLabel,
+  type Booking, type GoodsType, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
 import { MapPicker, currentPlace } from "../components/MapPicker";
@@ -84,6 +84,7 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
               <Text style={[styles.tileSub, f(600)]}>{tr("outstationSub")}</Text>
             </Pressable>
           </View>
+          <MandiSection real={REAL} />
           {!REAL && <Pressable onPress={() => go("wallet")} style={styles.rewards}>
             <GradientFill from={colors.rewardsFrom} to={colors.rewardsTo} />
             <View style={styles.coin}><Text style={[styles.coinText, f(800)]}>X</Text></View>
@@ -134,6 +135,74 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
       </ScrollView>
       <MapPicker visible={picker !== null} kind="pickup" initial={draft.pickup} onClose={() => setPicker(null)}
         onConfirm={(p) => { setDraft({ ...draft, pickup: p }); setPicker(null); }} />
+    </View>
+  );
+}
+
+// ---------------- Mandi prices (home) ----------------
+function MandiSection({ real }: { real: boolean }) {
+  const tr = useT(); const f = useF();
+  const [rates, setRates] = useState<MandiRate[] | null>(real ? null : SAMPLE_MANDI_RATES);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!real) return;
+    let live = true;
+    // Literal env access required for Expo inlining.
+    fetchKrishnaMandiRates(process.env.EXPO_PUBLIC_DATA_GOV_API_KEY)
+      .then(r => { if (live) setRates(r.status === "ok" ? r.rates : []); })
+      .catch(() => { if (live) setRates([]); });
+    return () => { live = false; };
+  }, [real]);
+  const name = (r: MandiRate) => tr(`goods_${r.commodity}` as StringKey);
+  return (
+    <View style={{ marginBottom: 18 }}>
+      <View style={styles.mandiHead}>
+        <Text style={[styles.bookAgainLabel, f(800), { marginBottom: 0 }]}>{tr("mandiTitle")}</Text>
+        {!real && <View style={styles.mandiSampleBadge}><Text style={[styles.mandiSampleText, f(800)]}>{tr("mandiSample")}</Text></View>}
+      </View>
+      <Text style={[styles.mandiSub, f(600)]}>{tr("mandiSub")}</Text>
+      {rates && rates.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 4 }}>
+          {rates.map(r => (
+            <Pressable key={r.commodity} style={styles.mandiCard} onPress={() => setOpen(true)}>
+              <Icon name={goodsIcon(r.commodity as GoodsType)} size={22} color={colors.greenDark} />
+              <Text style={[styles.mandiName, f(800)]}>{name(r)}</Text>
+              <Text style={[styles.mandiPrice, f(800)]}>{formatRupees(r.modalPrice)}<Text style={[styles.mandiPer, f(600)]}>{tr("mandiPerQuintal")}</Text></Text>
+              <Text style={[styles.mandiMarket, f(600)]} numberOfLines={1}>{r.market}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={styles.mandiEmpty}>
+          <Icon name="wheat" size={24} color={colors.greenDark} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.mandiEmptyTitle, f(800)]}>{tr("mandiEmpty")}</Text>
+            <Text style={[styles.mandiEmptySub, f(600)]}>{tr("mandiEmptySub")}</Text>
+          </View>
+        </View>
+      )}
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.scrim} onPress={() => setOpen(false)}>
+          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+            <View style={styles.grip} />
+            <Text style={[styles.pickerTitle, f(800)]}>{tr("mandiTitle")}</Text>
+            <Text style={[styles.mandiSub, f(600)]}>{tr("mandiSub")}{!real ? ` · ${tr("mandiSample")}` : ""}</Text>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {(rates ?? []).map(r => (
+                <View key={r.commodity} style={styles.mandiRow}>
+                  <Icon name={goodsIcon(r.commodity as GoodsType)} size={22} color={colors.greenDark} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.mandiName, f(800)]}>{name(r)}</Text>
+                    <Text style={[styles.mandiMarket, f(600)]}>{r.market}{r.arrivalDate && r.arrivalDate !== "sample" ? ` · ${r.arrivalDate}` : ""}</Text>
+                  </View>
+                  <Text style={[styles.mandiPrice, f(800)]}>{formatRupees(r.modalPrice)}<Text style={[styles.mandiPer, f(600)]}>{tr("mandiPerQuintal")}</Text></Text>
+                </View>
+              ))}
+              <Text style={[styles.mandiSource, f(600)]}>{tr("mandiSource")}</Text>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -538,6 +607,20 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: "row", gap: 12 },
   noServiceBanner: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.roseTint, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 14 },
   noServiceText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: colors.redText },
+  mandiHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  mandiSub: { fontSize: 12.5, color: colors.muted, marginTop: 2, marginBottom: 10 },
+  mandiSampleBadge: { backgroundColor: colors.greenTint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  mandiSampleText: { fontSize: 11, color: colors.greenDark },
+  mandiCard: { width: 132, backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, gap: 3 },
+  mandiName: { fontSize: 14.5, color: colors.ink },
+  mandiPrice: { fontSize: 16, color: colors.greenDark },
+  mandiPer: { fontSize: 11.5, color: colors.muted },
+  mandiMarket: { fontSize: 12, color: colors.muted },
+  mandiEmpty: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.greenTint2, borderWidth: 1, borderColor: colors.greenBorder, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  mandiEmptyTitle: { fontSize: 14.5, color: colors.ink },
+  mandiEmptySub: { fontSize: 12.5, color: colors.body2, marginTop: 2 },
+  mandiRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 10 },
+  mandiSource: { fontSize: 12, color: colors.muted, textAlign: "center", marginVertical: 10 },
   tile: { flex: 1, backgroundColor: "#fff", borderRadius: 20, paddingHorizontal: 6, paddingTop: 16, paddingBottom: 15, alignItems: "center", shadowColor: "#101828", shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   tileArt: { height: 64, justifyContent: "center" },
   tileTitle: { fontSize: 14.5, lineHeight: 19, color: colors.ink, textAlign: "center" },
