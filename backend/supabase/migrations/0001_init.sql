@@ -249,3 +249,10 @@ exception when duplicate_object then null; end $$;
 do $$ begin
   alter publication supabase_realtime add table driver_locations;
 exception when duplicate_object then null; end $$;
+
+-- Table grants for the app roles (RLS policies above still restrict rows).
+grant select, insert, update, delete on
+  public.profiles, public.drivers, public.vehicles, public.bookings,
+  public.booking_rejections, public.driver_locations, public.ratings
+  to authenticated;
+grant select on public.rate_config to anon, authenticated;
