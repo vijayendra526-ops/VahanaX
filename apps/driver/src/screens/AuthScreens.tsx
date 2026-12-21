@@ -130,7 +130,7 @@ export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) 
             </View>
             {error ? <Text style={[styles.error, f(600)]}>{error}</Text> : null}
             <View style={{ marginTop: 18 }}><PrimaryButton label={tr("sendOtp")} onPress={submit} /></View>
-            <Text style={[styles.demoHint, f(600)]}>{tr("protoDemo")}</Text>
+            {mockApi.mode === "mock" ? <Text style={[styles.demoHint, f(600)]}>{tr("protoDemo")}</Text> : null}
           </View>
         </View>
       )}
@@ -195,7 +195,7 @@ export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVeri
             <Animated.View style={[styles.spinner, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }]} />
             <Text style={[styles.sentText, f(600)]}>{tr("waitingOtp")}</Text>
           </View>
-          <Text style={[styles.otpHint, f(600)]}>{tr("demoOtpHint")}</Text>
+          {mockApi.mode === "mock" ? <Text style={[styles.otpHint, f(600)]}>{tr("demoOtpHint")}</Text> : null}
           {error ? <Text style={[styles.error, f(600)]}>{error}</Text> : null}
           <Text style={[styles.resendLabel, f(800)]}>{tr("resendOtp")}</Text>
           <View style={styles.resendRow}>
