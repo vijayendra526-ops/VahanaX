@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
   phoneRow: { flexDirection: "row", gap: 10 },
   cc: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.inputFill, borderRadius: 14, paddingHorizontal: 14, minHeight: 56 },
   ccText: { fontSize: 16, color: colors.ink },
-  phoneInput: { flex: 1, backgroundColor: colors.inputFill, borderRadius: 14, paddingHorizontal: 16, minHeight: 56, fontSize: 18, letterSpacing: 1, color: colors.ink },
+  phoneInput: { flex: 1, minWidth: 0, backgroundColor: colors.inputFill, borderRadius: 14, paddingHorizontal: 16, minHeight: 56, fontSize: 18, letterSpacing: 1, color: colors.ink },
   error: { color: colors.red, marginTop: 10, fontSize: 13.5 },
   demoHint: { textAlign: "center", color: colors.muted2, fontSize: 13, marginTop: 14 },
   otpPage: { flex: 1, backgroundColor: "#fff", paddingHorizontal: 18, paddingTop: 30, paddingBottom: 24 },
