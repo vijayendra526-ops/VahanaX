@@ -52,7 +52,7 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
     "api-key": apiKey,
     format: "json",
     limit: "1000",
-    "filters[state]": "Andhra Pradesh",
+    "filters[district]": "Krishna",
   });
   try {
     const res = await fetch(`https://api.data.gov.in/resource/${MANDI_RESOURCE_ID}?${params}`);
