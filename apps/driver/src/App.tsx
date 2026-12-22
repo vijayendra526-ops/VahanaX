@@ -122,8 +122,8 @@ function DriverApp() {
         go("home");
       }
       return true;
-    } catch {
-      toast(tr("actionFailedToast")); // stay on the request screen
+    } catch (e) {
+      toast(e instanceof Error ? e.message : tr("actionFailedToast")); // stay on the request screen
       return false;
     } finally {
       busyRef.current = false;
