@@ -1,13 +1,13 @@
 /**
  * Daily mandi (market yard) prices from Agmarknet via data.gov.in.
  * Resource: "Current Daily Price of Various Commodities from Various Markets
- * (Mandi)" — https://api.data.gov.in/resource/9ef84268-d588-465a-a307-aa133e1d8f6f
+ * (Mandi)" — https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070
  * Requires a free data.gov.in API key (register at data.gov.in -> My Account
  * -> Generate API key). Without a key the API returns
  * "Authorization field missing"; there is no working public/demo key, so we
  * never hardcode one. The farmer app passes EXPO_PUBLIC_DATA_GOV_API_KEY.
  */
-export const MANDI_RESOURCE_ID = "9ef84268-d588-465a-a307-aa133e1d8f6f";
+export const MANDI_RESOURCE_ID = "9ef84268-d588-465a-a308-a864a43d0070";
 
 export interface MandiRate {
   commodity: string;
