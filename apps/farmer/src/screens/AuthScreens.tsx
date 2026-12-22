@@ -153,10 +153,9 @@ export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) 
     onOtpSent(digits);
   };
   return (
-    <AuthShell bg={colors.loginBg}>
+    <AuthShell bg="#fff">
       {(keyboardOpen) => (
         <View style={{ flex: 1 }}>
-          <LoginMapPattern />
           <View style={[styles.loginBrand, keyboardOpen && { paddingTop: 10, opacity: 0, height: 0, overflow: "hidden" }]}>
             <Wordmark size={34} />
             <Text style={[styles.loginTag, f(700)]}>{tr("tagline")}</Text>
