@@ -50,7 +50,10 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
   if (!apiKey) return { status: "no-key" };
   const load = async (filter: Record<string, string>) => {
     const params = new URLSearchParams({ "api-key": apiKey, format: "json", limit: "1000", ...filter });
-    const res = await fetch(`https://api.data.gov.in/resource/${MANDI_RESOURCE_ID}?${params}`);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 12000);
+    const res = await fetch(`https://api.data.gov.in/resource/${MANDI_RESOURCE_ID}?${params}`, { signal: ctrl.signal });
+    clearTimeout(t);
     if (!res.ok) throw new Error("http");
     const json: any = await res.json();
     return Array.isArray(json?.records) ? json.records : [];
