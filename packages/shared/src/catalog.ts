@@ -22,7 +22,15 @@ export const DEMO_PLACES: Place[] = [
   { id: "vijayawada", name: "Vijayawada Outskirts", noteEn: "Godowns on the Gannavaram side", noteTe: "గన్నవరం వైపు గోదాములు", x: -20, y: 15, latitude: 16.5062, longitude: 80.648 },
 ];
 export const placeById = (id: string): Place => DEMO_PLACES.find(p => p.id === id) ?? DEMO_PLACES[0];
-/** Prototype distance: rounded euclidean distance of place coordinates, minimum 3 km. */
+/** Road distance estimate: haversine x 1.25 road factor, minimum 3 km. */
 export function placeDistanceKm(a: Place, b: Place): number {
-  return Math.max(3, Math.round(Math.hypot(a.x - b.x, a.y - b.y)));
+  const R = 6371, rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.latitude - a.latitude), dLng = rad(b.longitude - a.longitude);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng/2)**2;
+  const straight = R * 2 * Math.asin(Math.sqrt(h));
+  return Math.max(3, Math.round(straight * 1.25));
+}
+/** Travel time estimate at ~32 km/h average for goods vehicles. */
+export function travelMins(distanceKm: number): number {
+  return Math.max(10, Math.round((distanceKm / 32) * 60));
 }

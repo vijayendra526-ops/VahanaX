@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, weightLabel,
+import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, travelMins, weightLabel,
   type Booking, type GoodsType, type SeafoodSubtype, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
@@ -474,7 +474,7 @@ export function VehicleScreen({ draft, setDraft, go, back }: any) {
                   <Text style={[styles.recName, f(800)]}>{tr(`vehicle_${recVehicle.type}` as StringKey)}</Text>
                   {draft.vehicleType === recVehicle.type ? <View style={styles.selBadge}><Text style={[styles.selBadgeText, f(800)]}>{tr("selected")}</Text></View> : null}
                 </View>
-                <Text style={[styles.vehSub, f(600)]}>{tr(`cap_${recVehicle.type}` as StringKey)} · {recVehicle.etaMins} {tr("mins")} · {distanceKm} {tr("km")}</Text>
+                <Text style={[styles.vehSub, f(600)]}>{tr(`cap_${recVehicle.type}` as StringKey)} · {travelMins(distanceKm)} {tr("mins")} · {distanceKm} {tr("km")}</Text>
               </View>
               <Text style={[styles.recPrice, f(800)]}>{priceText(recVehicle.type)}</Text>
             </View>
@@ -492,7 +492,7 @@ export function VehicleScreen({ draft, setDraft, go, back }: any) {
                     {draft.vehicleType === v.type ? <View style={styles.selBadge}><Text style={[styles.selBadgeText, f(800)]}>{tr("selected")}</Text></View> : null}
                     {tooSmall ? <View style={styles.lowBadge}><Text style={[styles.lowBadgeText, f(800)]}>{tr("capacityTooLow")}</Text></View> : null}
                   </View>
-                  <Text style={[styles.vehSub, f(600)]}>{tr(`cap_${v.type}` as StringKey)} · {v.etaMins} {tr("mins")}</Text>
+                  <Text style={[styles.vehSub, f(600)]}>{tr(`cap_${v.type}` as StringKey)} · {travelMins(distanceKm)} {tr("mins")}</Text>
                 </View>
                 <Text style={[styles.vehPrice, f(800)]}>{priceText(v.type)}</Text>
               </Pressable>
@@ -535,7 +535,7 @@ export function ReviewScreen({ draft, setDraft, go, back, onBook }: any) {
               <Text style={[styles.reviewRoute, f(600)]}>{draft.pickup.name} → {draft.drop.name} · {distanceKm} {tr("km")}</Text>
             </View>
             <View style={styles.etaBox}>
-              <Text style={[styles.etaNum, f(800)]}>{vehicle.etaMins}</Text>
+              <Text style={[styles.etaNum, f(800)]}>{travelMins(distanceKm)}</Text>
               <Text style={[styles.etaUnit, f(700)]}>{tr("mins")}</Text>
             </View>
           </View>
