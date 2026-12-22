@@ -31,18 +31,19 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
   const [picker, setPicker] = useState<null | "pickup">(null);
   const [outsideArea, setOutsideArea] = useState(false);
   useEffect(() => {
-    // Fetch mobile current location once; warn (don't block) if outside
-    // Krishna District. Permission denied -> skip silently.
+    // Pickup defaults to the mobile's current location (like Porter).
+    // Outside Krishna District -> "We are not there yet" state.
     let live = true;
     (async () => {
       try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") return;
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        if (live && !isInKrishnaDistrict(pos.coords.latitude, pos.coords.longitude)) setOutsideArea(true);
-      } catch { /* silent */ }
+        const p = await currentPlace("pickup");
+        if (!live) return;
+        setDraft({ ...draft, pickup: p });
+        setOutsideArea(!isInKrishnaDistrict(p.latitude ?? 0, p.longitude ?? 0));
+      } catch { /* permission denied -> keep default pickup */ }
     })();
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const pick = (serviceType: BookingDraft["serviceType"]) => { setDraft({ ...draft, serviceType }); go("route"); };
   return (
@@ -61,17 +62,19 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
           <Icon name="pin" size={30} color={colors.green} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.pickupLabel, f(800)]}>{tr("pickUpFrom")}</Text>
-            <Text style={[styles.pickupAddr, f(600)]} numberOfLines={1}>{draft.pickup.name}, {tr("krishnaDistrict")}</Text>
+            <Text style={[styles.pickupAddr, f(600)]} numberOfLines={1}>{draft.pickup.noteEn || draft.pickup.name}</Text>
           </View>
           <Icon name="chevronDown" size={20} color={colors.body} />
         </Pressable>
         <View style={styles.homePad}>
-          {outsideArea && (
-            <View style={styles.noServiceBanner}>
-              <Icon name="pin" size={20} color={colors.redText} />
-              <Text style={[styles.noServiceText, f(700)]}>{tr("noServiceArea")}</Text>
+          {outsideArea ? (
+            <View style={styles.notThere}>
+              <View style={styles.notThereArt}><Icon name="pin" size={54} color={colors.primary} /></View>
+              <Text style={[styles.notThereTitle, f(800)]}>{tr("notThereYet")}</Text>
+              <Text style={[styles.notThereSub, f(600)]}>{tr("notThereSub")}</Text>
+              <PrimaryButton label={tr("changeLocation")} onPress={() => setPicker("pickup")} style={{ alignSelf: "stretch" }} />
             </View>
-          )}
+          ) : (<>
           <View style={styles.tiles}>
             <Pressable style={styles.tile} onPress={() => pick("within_district")}>
               <View style={styles.tileArt}><VehicleArt type="mini_truck" width={92} /></View>
@@ -131,10 +134,11 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
             </Pressable>
           </View>
           </>}
+          </>)}
         </View>
       </ScrollView>
       <MapPicker visible={picker !== null} kind="pickup" initial={draft.pickup} onClose={() => setPicker(null)}
-        onConfirm={(p) => { setDraft({ ...draft, pickup: p }); setPicker(null); }} />
+        onConfirm={(p) => { setDraft({ ...draft, pickup: p }); setOutsideArea(!isInKrishnaDistrict(p.latitude ?? 0, p.longitude ?? 0)); setPicker(null); }} />
     </View>
   );
 }
@@ -618,6 +622,10 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: "row", gap: 12 },
   noServiceBanner: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.roseTint, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 14 },
   noServiceText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: colors.redText },
+  notThere: { alignItems: "center", paddingTop: 36, paddingHorizontal: 8 },
+  notThereArt: { width: 150, height: 150, borderRadius: 75, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", marginBottom: 26 },
+  notThereTitle: { fontSize: 24, color: colors.ink, textAlign: "center", marginBottom: 12 },
+  notThereSub: { fontSize: 15, lineHeight: 22, color: colors.body, textAlign: "center", marginBottom: 28 },
   mandiHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   mandiSub: { fontSize: 12.5, color: colors.muted, marginTop: 2, marginBottom: 10 },
   mandiSampleBadge: { backgroundColor: colors.greenTint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
