@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import MapView, { UrlTile, type Region } from "react-native-maps";
 import * as Location from "expo-location";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -68,7 +68,7 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
     const reg = { latitude: r.lat, longitude: r.lon, latitudeDelta: 0.01, longitudeDelta: 0.01 };
     setRegion(reg); setLabel(r.name); setSub(r.sub);
     mapRef.current?.animateToRegion(reg, 600);
-    setResults([]); setQuery("");
+    setResults([]); setQuery(""); Keyboard.dismiss();
   };
   const [label, setLabel] = useState(initial.name);
   const [sub, setSub] = useState(initial.noteEn);
@@ -164,6 +164,8 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
               placeholder={kind === "pickup" ? "Where is your Pickup?" : "Where is your Drop?"}
               placeholderTextColor={colors.muted}
               returnKeyType="search"
+              onSubmitEditing={() => Keyboard.dismiss()}
+              autoCorrect={false}
             />
           </View>
         </View>
