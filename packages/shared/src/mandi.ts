@@ -51,9 +51,8 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
   const params = new URLSearchParams({
     "api-key": apiKey,
     format: "json",
-    limit: "500",
+    limit: "1000",
     "filters[state]": "Andhra Pradesh",
-    "filters[district]": "Krishna",
   });
   try {
     const res = await fetch(`https://api.data.gov.in/resource/${MANDI_RESOURCE_ID}?${params}`);
@@ -62,6 +61,7 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
     const records: any[] = Array.isArray(json?.records) ? json.records : [];
     const rates: MandiRate[] = [];
     for (const r of records) {
+      if (!String(r.district ?? "").toLowerCase().includes("krishna")) continue;
       const goods = WANTED.get(String(r.commodity ?? "").toLowerCase());
       const modal = Number(r.modal_price);
       if (!goods || !Number.isFinite(modal) || modal <= 0) continue;
