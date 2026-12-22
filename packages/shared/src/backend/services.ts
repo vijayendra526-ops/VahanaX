@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DEMO_PLACES } from "../catalog";
+import { DEMO_PLACES, VEHICLES } from "../catalog";
 import { DEFAULT_RATE_CONFIG, estimateFare } from "../pricing";
 import { placeDistanceKm } from "../catalog";
 import { isRequestVisibleNow } from "../schedule";
@@ -38,6 +38,25 @@ export interface CreateBookingInput {
 }
 
 export interface AuthResult { ok: true; userId: string; farmerId: string; driverId: string }
+
+/** Assigned driver's public identity (profiles + drivers + vehicles rows). */
+export interface DriverIdentity {
+  name: string | null; phone: string | null;
+  vehicleType: VehicleType | null; vehicleNumber: string | null;
+  rating: number | null;
+}
+/** Booking-party profile (farmer seen by driver / driver seen by farmer). */
+export interface PartyProfile { name: string | null; phone: string | null }
+export interface DriverRegistrationInput { name: string; vehicleType: VehicleType; vehicleNumber: string }
+/** Restored driver session state: online flag, registration, active trip. */
+export interface DriverState {
+  isOnline: boolean;
+  registrationComplete: boolean;
+  name: string | null;
+  vehicleType: VehicleType | null;
+  vehicleNumber: string | null;
+  activeBooking: Booking | null;
+}
 export type Unsubscribe = () => void;
 
 export interface VahanaXServices {
@@ -69,6 +88,16 @@ export interface VahanaXServices {
    *  any), then on every realtime change. Returns an unsubscribe fn. */
   subscribeDriverLocation(driverId: string, onChange: (loc: DriverLocation) => void): Unsubscribe;
   earnings(): Promise<{ today: number; week: number; tripsToday: number }>;
+  /** Farmer rates the assigned driver (ratings table, unique per booking+from). */
+  rateBooking(bookingId: string, stars: number): Promise<{ ok: true }>;
+  /** Assigned driver identity; RLS lets the farmer read it for their booking. */
+  fetchDriverIdentity(driverId: string): Promise<DriverIdentity | null>;
+  /** Other party's name/phone; RLS booking-party policy (after accept). */
+  fetchPartyProfile(userId: string): Promise<PartyProfile | null>;
+  /** Driver session restore + registration prefill/completeness. */
+  driverState(): Promise<DriverState>;
+  /** Persist driver name (profiles) + vehicle (vehicles). */
+  saveDriverRegistration(input: DriverRegistrationInput): Promise<{ ok: true }>;
 }
 
 const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -141,6 +170,14 @@ export function createMockServices(role: AppRole): VahanaXServices {
     async fetchDriverLocation() { return null; }, // mock: no real GPS
     subscribeDriverLocation() { return () => undefined; },
     async earnings() { await delay(200); return { today: 2840, week: 13260, tripsToday: 6 }; },
+    async rateBooking() { await delay(150); return { ok: true }; },
+    async fetchDriverIdentity() { return null; }, // mock screens keep demo identity
+    async fetchPartyProfile() { return null; },
+    async driverState() {
+      // Mock: registration not complete, so the approved demo flow shows it.
+      return { isOnline: false, registrationComplete: false, name: null, vehicleType: null, vehicleNumber: null, activeBooking: null };
+    },
+    async saveDriverRegistration() { await delay(200); return { ok: true }; },
   };
 }
 
@@ -383,6 +420,87 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         if (new Date(r.created_at) >= startOfToday) { today += r.total_fare; tripsToday += 1; }
       }
       return { today, week, tripsToday };
+    },
+    async rateBooking(bookingId, stars) {
+      const fromUser = await requireUserId();
+      const { data: booking, error: bookingError } = await client.from("bookings")
+        .select("driver_id").eq("id", bookingId).maybeSingle();
+      throwIf(bookingError);
+      if (!booking?.driver_id) throw new Error("No driver assigned to this booking yet.");
+      const { error } = await client.from("ratings").upsert(
+        { booking_id: bookingId, from_user: fromUser, to_user: booking.driver_id, stars },
+        { onConflict: "booking_id,from_user" });
+      throwIf(error);
+      return { ok: true };
+    },
+    async fetchDriverIdentity(driverId) {
+      const [profile, driver, vehicle] = await Promise.all([
+        client.from("profiles").select("full_name, phone").eq("id", driverId).maybeSingle(),
+        client.from("drivers").select("rating").eq("id", driverId).maybeSingle(),
+        client.from("vehicles").select("type, registration_number")
+          .eq("driver_id", driverId).eq("is_active", true).limit(1).maybeSingle(),
+      ]);
+      if (!profile.data && !driver.data && !vehicle.data) return null;
+      return {
+        name: profile.data?.full_name ?? null,
+        phone: profile.data?.phone ?? null,
+        vehicleType: (vehicle.data?.type as VehicleType) ?? null,
+        vehicleNumber: vehicle.data?.registration_number ?? null,
+        rating: driver.data?.rating != null ? Number(driver.data.rating) : null,
+      };
+    },
+    async fetchPartyProfile(userId) {
+      const { data, error } = await client.from("profiles")
+        .select("full_name, phone").eq("id", userId).maybeSingle();
+      throwIf(error);
+      return data ? { name: data.full_name ?? null, phone: data.phone ?? null } : null;
+    },
+    async driverState() {
+      const driverId = await requireUserId();
+      const [profile, driver, vehicle, active] = await Promise.all([
+        client.from("profiles").select("full_name").eq("id", driverId).maybeSingle(),
+        client.from("drivers").select("is_online").eq("id", driverId).maybeSingle(),
+        client.from("vehicles").select("type, registration_number")
+          .eq("driver_id", driverId).eq("is_active", true).limit(1).maybeSingle(),
+        client.from("bookings").select("*").eq("driver_id", driverId)
+          .in("status", ["accepted", "arriving_pickup", "loading", "on_the_way"])
+          .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      const name = profile.data?.full_name ?? null;
+      const vehicleNumber = vehicle.data?.registration_number ?? null;
+      return {
+        isOnline: Boolean(driver.data?.is_online),
+        registrationComplete: Boolean(name?.trim() && vehicleNumber?.trim()),
+        name,
+        vehicleType: (vehicle.data?.type as VehicleType) ?? null,
+        vehicleNumber,
+        activeBooking: active.data ? bookingRowToBooking(active.data as Row) : null,
+      };
+    },
+    async saveDriverRegistration(input) {
+      const driverId = await requireUserId();
+      const name = input.name.trim();
+      const vehicleNumber = input.vehicleNumber.trim().toUpperCase();
+      if (!name || !vehicleNumber) throw new Error("Name and vehicle number are required.");
+      const { error: profileError } = await client.from("profiles")
+        .update({ full_name: name }).eq("id", driverId);
+      throwIf(profileError);
+      const { error: driverError } = await client.from("drivers")
+        .upsert({ id: driverId }, { onConflict: "id" });
+      throwIf(driverError);
+      const capacityKg = VEHICLES.find(v => v.type === input.vehicleType)?.capacityKg ?? 1000;
+      const { data: existing, error: existingError } = await client.from("vehicles")
+        .select("id").eq("driver_id", driverId).limit(1).maybeSingle();
+      throwIf(existingError);
+      const row = {
+        driver_id: driverId, type: input.vehicleType,
+        registration_number: vehicleNumber, capacity_kg: capacityKg, is_active: true,
+      };
+      const { error: vehicleError } = existing
+        ? await client.from("vehicles").update(row).eq("id", existing.id)
+        : await client.from("vehicles").insert(row);
+      throwIf(vehicleError);
+      return { ok: true };
     },
   };
   return services;

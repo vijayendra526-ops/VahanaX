@@ -1,10 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { VEHICLES, colors, formatRupees, formatScheduledAt, weightLabel, type Booking, type StringKey, type VehicleType } from "@vahanax/shared";
+import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import * as Location from "expo-location";
+import { VEHICLES, colors, formatRupees, formatScheduledAt, weightLabel, type Booking, type PartyProfile, type Place, type StringKey, type VehicleType } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, Chip, GhostButton, GradientFill, Icon, Label, Logo, MenuList, MockMap, Plate, PrimaryButton, RouteSummary, Stars, Toggle, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { TRIP_OTP, api } from "../services/mockApi";
 
 const REAL = api.mode === "supabase";
+/** Farmer name/phone for an accepted booking (RLS booking-party read). */
+const useFarmerProfile = (farmerId?: string) => {
+  const [party, setParty] = useState<PartyProfile | null>(null);
+  useEffect(() => {
+    if (!REAL || !farmerId) { setParty(null); return; }
+    let live = true;
+    api.fetchPartyProfile(farmerId)
+      .then(v => { if (live) setParty(v); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [farmerId]);
+  return party;
+};
 const useProfile = () => {
   const [profile, setProfile] = useState<{ name: string | null; phone: string | null } | null>(null);
   useEffect(() => { if (REAL) api.profile().then(setProfile).catch(() => undefined); }, []);
@@ -23,13 +37,43 @@ export function RegistrationScreen({ onDone }: { onDone: () => void }) {
   const [vehicleType, setVehicleType] = useState<VehicleType>("mini_truck");
   const [vehicleNumber, setVehicleNumber] = useState(REAL ? "" : "AP 39 TX 4821");
   const [docs, setDocs] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  // Prefill anything already saved (returning driver finishing registration).
+  useEffect(() => {
+    if (!REAL) return;
+    let live = true;
+    api.driverState().then(s => {
+      if (!live) return;
+      if (s.name) setName(s.name);
+      if (s.vehicleType) setVehicleType(s.vehicleType);
+      if (s.vehicleNumber) setVehicleNumber(s.vehicleNumber);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  const submit = async () => {
+    if (busy) return;
+    if (!name.trim() || !vehicleNumber.trim()) { toast(tr("regFillAll")); return; }
+    if (REAL) {
+      setBusy(true);
+      try {
+        await api.saveDriverRegistration({ name, vehicleType, vehicleNumber });
+      } catch (e) {
+        toast(e instanceof Error ? e.message : tr("actionFailedToast"));
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    toast(tr("regCompleteToast")); onDone();
+  };
   const docRows = [
     { id: "rc", title: tr("docRc"), sub: tr("docRcSub") },
     { id: "license", title: tr("docLicense"), sub: tr("docLicenseSub") },
     { id: "insurance", title: tr("docInsurance"), sub: tr("docInsuranceSub") },
   ];
   return (
-    <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.scrollBg }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <AppHead title={tr("driverRegistration")} sub={tr("driverRegSub")} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
         <Label first>{tr("yourName")}</Label>
@@ -49,23 +93,23 @@ export function RegistrationScreen({ onDone }: { onDone: () => void }) {
           return (
             <Pressable key={d.id} onPress={() => REAL ? toast(tr("documentsRealToast")) : setDocs({ ...docs, [d.id]: !done })}
               style={[styles.docRow, done && styles.docRowDone]}>
-              <Icon name={done ? "check" : "upload"} size={22} color={done ? colors.green : colors.primary} />
+              <Icon name={REAL ? "clock" : done ? "check" : "upload"} size={22} color={done ? colors.green : colors.primary} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.docTitle, f(800)]}>{d.title}</Text>
                 <Text style={[styles.docSub, f(600)]}>{d.sub}</Text>
               </View>
               <Text style={[styles.docAction, f(800), done && { color: colors.greenDark }]}>
-                {done ? tr("uploaded") : tr("upload")}
+                {REAL ? tr("docPending") : done ? tr("uploaded") : tr("upload")}
               </Text>
             </Pressable>
           );
         })}
-        <Text style={[styles.hint, f(600)]}>{tr("docHint")}</Text>
+        <Text style={[styles.hint, f(600)]}>{tr(REAL ? "docHintReal" : "docHint")}</Text>
       </ScrollView>
       <View style={styles.footer}>
-        <PrimaryButton label={tr("completeRegistration")} onPress={() => { toast(tr("regCompleteToast")); onDone(); }} />
+        <PrimaryButton label={tr("completeRegistration")} disabled={busy} onPress={submit} />
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -75,6 +119,24 @@ export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: 
   const profile = useProfile();
   const [earn, setEarn] = useState<{ today: number; tripsToday: number } | null>(null);
   useEffect(() => { if (REAL) api.earnings().then(setEarn).catch(() => setEarn({ today: 0, tripsToday: 0 })); }, []);
+  // Real map centred on the driver (no fake route/pins in real mode).
+  const [myPlace, setMyPlace] = useState<Place | null>(null);
+  useEffect(() => {
+    if (!REAL) return;
+    let live = true;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        if (live) setMyPlace({
+          id: "driver-current", name: "", noteEn: "", noteTe: "", x: 0, y: 0,
+          latitude: pos.coords.latitude, longitude: pos.coords.longitude,
+        });
+      } catch { /* plain header background stays */ }
+    })();
+    return () => { live = false; };
+  }, [online]);
   // Toasts live in App's setOnline (mock: online/offline toast as before;
   // supabase: only after the backend confirms, or "no requests yet").
   const toggle = (v: boolean) => { void setOnline(v); };
@@ -82,7 +144,15 @@ export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: 
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <View>
-          <MockMap pickupLabel={REAL ? "" : "Kaikalur"} dropLabel={REAL ? "" : "Gudivada"} height={205} progress={REAL ? undefined : 0.12} showVehicle={!REAL} />
+          {REAL ? (
+            myPlace
+              ? <MockMap pickup={myPlace} drop={myPlace} pickupLabel="" dropLabel="" height={205} centerOnly showVehicle />
+              : <View style={{ height: 205, backgroundColor: colors.tint, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="pin" size={40} color={colors.primary} />
+                </View>
+          ) : (
+            <MockMap pickupLabel="Kaikalur" dropLabel="Gudivada" height={205} progress={0.12} showVehicle />
+          )}
           <View style={styles.homeHead}>
             <Logo size={42} />
             <View style={{ flex: 1 }}>
@@ -105,7 +175,7 @@ export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: 
             <Toggle big value={online} onChange={toggle} />
           </View>
           <View style={styles.statGrid}>
-            <Stat value={REAL ? formatRupees(earn?.today ?? 0) : "₹2,840"} label={tr("todayEarnings")} />
+            <Stat value={REAL ? formatRupees(earn?.today ?? 0) : "₹2,840"} label={tr(REAL ? "todayTripFares" : "todayEarnings")} />
             <Stat value={REAL ? String(earn?.tripsToday ?? 0) : "6"} label={tr("tripsToday")} />
             <Stat value={REAL ? "—" : "4.8 ★"} label={tr("statRating")} />
           </View>
@@ -141,6 +211,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 // ---------------- New request ----------------
 export function RequestScreen({ request, onAccept, onReject }: { request: Booking; onAccept: () => Promise<boolean>; onReject: () => Promise<boolean> }) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
+  const farmer = useFarmerProfile(request.farmerId);
   const tripFare = request.fare.total;
   const earn = REAL ? tripFare : driverEarnings(tripFare);
   return (
@@ -164,14 +235,14 @@ export function RequestScreen({ request, onAccept, onReject }: { request: Bookin
             {request.scheduledAt ? <Meta label={tr("scheduledFor")} value={formatScheduledAt(request.scheduledAt, lang)} /> : null}
           </View>
           <View style={styles.earnBox}>
-            <Text style={[styles.earnLabel, f(700)]}>{tr(REAL ? "yourEarnings" : "yourEarnings90")}</Text>
+            <Text style={[styles.earnLabel, f(700)]}>{tr(REAL ? "tripFareBeforeCommission" : "yourEarnings90")}</Text>
             <Text style={[styles.earnAmount, f(800)]}>{formatRupees(earn)}</Text>
             <Text style={[styles.earnHint, f(600)]}>{tr(REAL ? "tripFareHintReal" : "commissionHint", { fare: formatRupees(tripFare) })}</Text>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 13, marginTop: 16 }}>
-            <Avatar letter={REAL ? "F" : "R"} size={50} />
+            <Avatar letter={(REAL ? (farmer?.name || "F") : "R").trim().charAt(0).toUpperCase()} size={50} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.personName, f(800)]}>{tr(REAL ? "farmerGeneric" : "farmerName")}</Text>
+              <Text style={[styles.personName, f(800)]}>{REAL ? (farmer?.name || tr("farmerGeneric")) : tr("farmerName")}</Text>
               <Text style={[styles.personSub, f(600)]}>{tr(REAL ? "farmerMetaReal" : "farmerMeta", { place: request.pickup.name })}</Text>
             </View>
           </View>
@@ -199,12 +270,55 @@ function Meta({ label, value }: { label: string; value: string }) {
 // ---------------- Pickup ----------------
 export function PickupScreen({ request, onArrived, onStartTrip }: { request: Booking; onArrived: () => Promise<boolean>; onStartTrip: () => Promise<boolean> }) {
   const tr = useT(); const f = useF(); const toast = useToast();
-  const [arrived, setArrived] = useState(false);
+  const farmer = useFarmerProfile(request.farmerId);
+  const [arrived, setArrived] = useState(request.status === "loading");
   const [otp, setOtp] = useState("");
+  const [otpError, setOtpError] = useState("");
+  const [otpAttempts, setOtpAttempts] = useState(0);
+  // Live own-GPS vehicle marker in real mode (never an invented position).
+  const [myLoc, setMyLoc] = useState<{ latitude: number; longitude: number } | null>(null);
+  useEffect(() => {
+    if (!REAL) return;
+    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const watch = await Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 25 },
+          pos => setMyLoc({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        );
+        if (cancelled) watch.remove(); else sub = watch;
+      } catch { /* marker stays hidden */ }
+    })();
+    return () => { cancelled = true; sub?.remove(); };
+  }, []);
+  const startTrip = () => {
+    if (REAL) {
+      if (!request.pickupOtp) { setOtpError(tr("otpMissing")); return; }
+      if (otpAttempts >= 5) { setOtpError(tr("otpAttempts")); return; }
+      if (otp !== request.pickupOtp) {
+        const next = otpAttempts + 1;
+        setOtpAttempts(next);
+        setOtpError(next >= 5 ? tr("otpAttempts") : tr("wrongOtp"));
+        return;
+      }
+    }
+    setOtpError("");
+    void onStartTrip();
+  };
+  const callFarmer = () => {
+    if (REAL && farmer?.phone) {
+      void Linking.openURL(`tel:${farmer.phone}`).catch(() => toast(tr("callFarmerUnavailable")));
+    } else toast(tr(REAL ? "callFarmerUnavailable" : "callFarmerToast"));
+  };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickup={request.pickup} drop={request.drop} pickupLabel={request.pickup.name} dropLabel={request.drop.name} height={176} progress={0.1} />
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.scrollBg }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }} keyboardShouldPersistTaps="handled">
+        <MockMap pickup={request.pickup} drop={request.drop} pickupLabel={request.pickup.name} dropLabel={request.drop.name} height={176}
+          progress={REAL ? undefined : 0.1} showVehicle={REAL ? Boolean(myLoc) : true} vehicleLocation={myLoc} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -229,14 +343,14 @@ export function PickupScreen({ request, onArrived, onStartTrip }: { request: Boo
           ) : null}
           <Card style={{ borderRadius: 18, marginTop: 14 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 13 }}>
-              <Avatar letter={REAL ? "F" : "R"} size={50} />
+              <Avatar letter={(REAL ? (farmer?.name || "F") : "R").trim().charAt(0).toUpperCase()} size={50} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.personName, f(800)]}>{tr(REAL ? "farmerGeneric" : "farmerName")}</Text>
+                <Text style={[styles.personName, f(800)]}>{REAL ? (farmer?.name || tr("farmerGeneric")) : tr("farmerName")}</Text>
                 <Text style={[styles.personSub, f(600)]}>{tr(REAL ? "farmerMetaReal" : "farmerMeta", { place: request.pickup.name })}</Text>
               </View>
             </View>
             <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-              <Pressable style={styles.callBtn} onPress={() => toast(tr(REAL ? "callFarmerUnavailable" : "callFarmerToast"))}>
+              <Pressable style={styles.callBtn} onPress={callFarmer}>
                 <Icon name="phone" size={18} color="#fff" /><Text style={[styles.callText, f(800)]}>{tr("callFarmer")}</Text>
               </Pressable>
               <Pressable style={styles.msgBtn} onPress={() => toast(tr(REAL ? "chatFarmerUnavailable" : "chat"))}>
@@ -252,12 +366,15 @@ export function PickupScreen({ request, onArrived, onStartTrip }: { request: Boo
                   <Text style={[styles.otpBannerSub, f(600)]}>{tr("askOtpSub")}</Text>
                 </View>
                 {REAL ? (
-                  <TextInput style={[styles.otpInput, f(800)]} value={otp} onChangeText={v => setOtp(v.replace(/\D/g, "").slice(0, 4))}
+                  <TextInput style={[styles.otpInput, f(800)]} value={otp}
+                    onChangeText={v => { setOtp(v.replace(/\D/g, "").slice(0, 4)); setOtpError(""); }}
                     keyboardType="number-pad" placeholder="0000" placeholderTextColor="#7FA6E8" maxLength={4} />
                 ) : <Text style={[styles.otpCode, f(800)]}>{TRIP_OTP}</Text>}
               </View>
+              {otpError ? <Text style={[styles.otpError, f(700)]}>{otpError}</Text> : null}
               <View style={{ marginTop: 14 }}>
-                <PrimaryButton label={tr(REAL ? "startTripReal" : "confirmOtpStart")} onPress={() => { if (REAL && request.pickupOtp && otp !== request.pickupOtp) { toast("Wrong OTP"); return; } void onStartTrip(); }} />
+                <PrimaryButton label={tr(REAL ? "startTripReal" : "confirmOtpStart")}
+                  disabled={REAL && otpAttempts >= 5} onPress={startTrip} />
               </View>
             </>
           ) : (
@@ -268,13 +385,14 @@ export function PickupScreen({ request, onArrived, onStartTrip }: { request: Boo
           )}
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 // ---------------- Active trip (driver) ----------------
 export function DriverTripScreen({ request, onComplete }: { request: Booking; onComplete: () => void }) {
   const tr = useT(); const f = useF(); const toast = useToast();
+  const farmer = useFarmerProfile(request.farmerId);
   const [progress, setProgress] = useState(8);
   const doneRef = useRef(false);
   useEffect(() => {
@@ -324,8 +442,19 @@ export function DriverTripScreen({ request, onComplete }: { request: Booking; on
               </View>
             ))}
           </View>
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
-            <Pressable style={styles.callBtn} onPress={() => toast(tr(REAL ? "callFarmerUnavailable" : "callFarmerToast"))}>
+          <Pressable style={[styles.msgBtn, { marginTop: 18 }]} onPress={() => {
+            if (REAL && request.drop.latitude && request.drop.longitude) {
+              void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${request.drop.latitude},${request.drop.longitude}`).catch(() => toast(tr("actionFailedToast")));
+            } else toast(tr("navigateToast"));
+          }}>
+            <Icon name="navigation" size={18} color={colors.ink} /><Text style={[styles.msgText, f(800)]}>{tr("navigateToDrop")}</Text>
+          </Pressable>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+            <Pressable style={styles.callBtn} onPress={() => {
+              if (REAL && farmer?.phone) {
+                void Linking.openURL(`tel:${farmer.phone}`).catch(() => toast(tr("callFarmerUnavailable")));
+              } else toast(tr(REAL ? "callFarmerUnavailable" : "callFarmerToast"));
+            }}>
               <Icon name="phone" size={18} color="#fff" /><Text style={[styles.callText, f(800)]}>{tr("callFarmer")}</Text>
             </Pressable>
             {REAL ? (
@@ -340,7 +469,14 @@ export function DriverTripScreen({ request, onComplete }: { request: Booking; on
           </View>
           {REAL ? (
             <View style={{ marginTop: 16 }}>
-              <PrimaryButton label={tr("completeTripReal")} onPress={onComplete} />
+              <PrimaryButton label={tr("completeTripReal")} onPress={() => Alert.alert(
+                tr("confirmCompleteTitle"),
+                tr("confirmCompleteBody", { place: request.drop.name }),
+                [
+                  { text: tr("cancel"), style: "cancel" },
+                  { text: tr("confirmComplete"), onPress: onComplete },
+                ],
+              )} />
             </View>
           ) : null}
         </View>
@@ -368,7 +504,7 @@ export function DriverCompleteScreen({ request, go }: { request: Booking; go: (s
         <Card style={{ borderRadius: 18, marginTop: 20 }}>
           <BillRow label={tr("tripFare")} value={formatRupees(tripFare)} />
           {REAL ? null : <BillRow label={tr("appCommission")} value={`−${formatRupees(tripFare - earn)}`} />}
-          <BillRow label={tr("yourEarnings")} value={formatRupees(earn)} bold />
+          <BillRow label={tr(REAL ? "tripFareBeforeCommission" : "yourEarnings")} value={formatRupees(earn)} bold />
         </Card>
         {REAL ? null : (<>
         <Text style={[styles.rateLabel, f(800)]}>{tr("farmerRating")}</Text>
@@ -430,7 +566,7 @@ export function EarningsScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.pad}>
         <View style={styles.earnHero}>
           <GradientFill from={colors.greenDark} to={colors.green} y2={0.4} />
-          <Text style={[styles.earnHeroLabel, f(700)]}>{tr("todayEarnings")}</Text>
+          <Text style={[styles.earnHeroLabel, f(700)]}>{tr(REAL ? "todayTripFares" : "todayEarnings")}</Text>
           <Text style={[styles.earnHeroAmount, f(800)]}>{REAL ? formatRupees(realEarn?.today ?? 0) : "₹2,840"}</Text>
           <Text style={[styles.earnHeroSub, f(600)]}>{REAL ? tr("earningsTripsToday", { trips: realEarn?.tripsToday ?? 0 }) : tr("earningsHeroSub")}</Text>
         </View>
@@ -478,10 +614,17 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
   const soon = (title: string) => () => toast(tr("comingSoon", { item: title }));
   const profile = useProfile();
   const [realTrips, setRealTrips] = useState<Booking[]>([]);
+  const [vehicleLabel, setVehicleLabel] = useState<string | null>(null);
   useEffect(() => {
     if (REAL) api.listBookings()
       .then(bs => setRealTrips(bs.filter(b => b.status === "delivered")))
       .catch(() => setRealTrips([]));
+    if (REAL) api.driverState()
+      .then(s => setVehicleLabel(s.vehicleNumber
+        ? `${s.vehicleType ? tr(`vehicle_${s.vehicleType}` as StringKey) : ""} · ${s.vehicleNumber}`
+        : null))
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const monthTotal = realTrips.filter(b => {
     const t = new Date(b.createdAt), now = new Date();
@@ -498,7 +641,9 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
             <Text style={[styles.profileName, f(800)]}>{displayName}</Text>
             <Text style={[styles.profileSub, f(600)]}>{REAL ? (profile?.phone || "") : tr("driverProfileSub")}</Text>
             <Text style={[styles.profileSub, f(600)]}>{tr(REAL ? "driverPartner" : "driverRole")}</Text>
-            {REAL ? null : <Plate />}
+            {REAL
+              ? (vehicleLabel ? <Plate number={vehicleLabel.split(" · ").pop()} /> : null)
+              : <Plate />}
           </View>
         </View>
         <View style={styles.statGrid}>
@@ -509,11 +654,11 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
         <Text style={[styles.sectionLabel, f(800), { marginTop: 2 }]}>{tr("settings")}</Text>
         <MenuList items={[
           { icon: "globe", title: tr("language"), sub: lang === "te" ? tr("telugu") : tr("english"), onPress: () => setLang(lang === "te" ? "en" : "te") },
-          { icon: "truck", title: tr("vehicleDetails"), sub: REAL ? tr("driverPartner") : `${tr("vehicle_mini_truck")} · AP 39 TX 4821`,
-            onPress: REAL ? () => toast(tr("vehicleDetailsRealToast")) : soon(tr("vehicleDetails")) },
+          { icon: "truck", title: tr("vehicleDetails"), sub: REAL ? (vehicleLabel || tr("driverPartner")) : `${tr("vehicle_mini_truck")} · AP 39 TX 4821`,
+            onPress: REAL ? () => toast(vehicleLabel || tr("vehicleDetailsRealToast")) : soon(tr("vehicleDetails")) },
           { icon: "doc", title: tr("documents"), sub: tr(REAL ? "documentsRealSub" : "documentsSub"),
             onPress: REAL ? () => toast(tr("documentsRealToast")) : soon(tr("documents")) },
-          { icon: "wallet", title: tr("walletBank"), sub: REAL ? tr("walletBalanceSub", { balance: "₹0" }) : tr("walletBankSub"),
+          { icon: "wallet", title: tr("walletBank"), sub: REAL ? tr("walletBankRealSub") : tr("walletBankSub"),
             onPress: REAL ? () => toast(tr("collectPaymentNote")) : soon(tr("walletBank")) },
           { icon: "help", title: tr("driverSupport"), sub: tr("driverSupportSub"),
             onPress: REAL ? () => toast(tr("supportToastReal")) : soon(tr("driverSupport")) },
@@ -536,7 +681,7 @@ const styles = StyleSheet.create({
   docRowDone: { borderStyle: "solid", borderColor: colors.greenBorder, backgroundColor: colors.greenTint2 },
   docTitle: { fontSize: 15, color: colors.ink },
   docSub: { fontSize: 12.5, color: colors.muted2, marginTop: 1 },
-  docAction: { fontSize: 13.5, color: colors.primary },
+  docAction: { fontSize: 13.5, color: colors.primary, flexShrink: 1, textAlign: "right" },
   hint: { fontSize: 13, lineHeight: 19, color: colors.muted2, marginTop: 8 },
   homeHead: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 14 },
   hello: { fontSize: 17, color: colors.ink },
@@ -585,6 +730,7 @@ const styles = StyleSheet.create({
   otpBannerTitle: { color: "#fff", fontSize: 15.5 },
   otpBannerSub: { color: "#BCD2F7", fontSize: 12.5, marginTop: 1 },
   otpCode: { color: colors.amber, fontSize: 27, letterSpacing: 3 },
+  otpError: { color: colors.red, fontSize: 13.5, marginTop: 10 },
   otpInput: { color: "#fff", fontSize: 24, letterSpacing: 4, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, minWidth: 104, textAlign: "center" },
   progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.border, marginTop: 16, overflow: "hidden" },
   progressFill: { height: 8, borderRadius: 4, backgroundColor: colors.legacyBlue },

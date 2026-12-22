@@ -107,29 +107,34 @@ class MapBoundary extends React.Component<{ fallback: React.ReactNode; children:
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0, fallback }:
+export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0, fallback, vehicleLocation, centerOnly }:
   { pickup: Place; drop: Place; pickupLabel: string; dropLabel: string; progress?: number; height?: number;
-    showVehicle?: boolean; radiusTop?: number; fallback: React.ReactNode }) {
+    showVehicle?: boolean; radiusTop?: number; fallback: React.ReactNode;
+    vehicleLocation?: LatLng | null;
+    /** Plain map centred on pickup: no route line or pins (driver home). */
+    centerOnly?: boolean }) {
   const from = useMemo(() => coordOf(pickup), [pickup]);
   const to = useMemo(() => coordOf(drop), [drop]);
   const [route, setRoute] = useState<LatLng[]>([from, to]);
   const mapRef = useRef<MapView | null>(null);
 
   useEffect(() => {
+    if (centerOnly) return;
     let live = true;
     setRoute([from, to]);
     fetchRoadRoute(from, to).then(r => { if (live && r) setRoute(r); });
     return () => { live = false; };
-  }, [from, to]);
+  }, [from, to, centerOnly]);
 
   const p = progress ?? 0;
-  const { point: vehicleAt, travelled } = useMemo(() => pointAlong(route, p), [route, p]);
+  const { point: routePoint, travelled } = useMemo(() => pointAlong(route, p), [route, p]);
+  const vehicleAt = vehicleLocation ?? (centerOnly ? from : routePoint);
   const initialRegion = useMemo(() => ({
     latitude: (from.latitude + to.latitude) / 2,
     longitude: (from.longitude + to.longitude) / 2,
-    latitudeDelta: Math.max(Math.abs(from.latitude - to.latitude) * 1.9, 0.09),
-    longitudeDelta: Math.max(Math.abs(from.longitude - to.longitude) * 1.5, 0.09),
-  }), [from, to]);
+    latitudeDelta: centerOnly ? 0.035 : Math.max(Math.abs(from.latitude - to.latitude) * 1.9, 0.09),
+    longitudeDelta: centerOnly ? 0.035 : Math.max(Math.abs(from.longitude - to.longitude) * 1.5, 0.09),
+  }), [from, to, centerOnly]);
 
   return (
     <MapBoundary fallback={fallback}>
@@ -139,9 +144,9 @@ export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height
           style={StyleSheet.absoluteFill}
           mapType="none"
           initialRegion={initialRegion}
-          onMapReady={() => mapRef.current?.fitToCoordinates([from, to], {
+          onMapReady={() => { if (!centerOnly) mapRef.current?.fitToCoordinates([from, to], {
             edgePadding: { top: 64, right: 64, bottom: 44, left: 64 }, animated: false,
-          })}
+          }); }}
           scrollEnabled
           zoomEnabled
           rotateEnabled={false}
@@ -158,10 +163,11 @@ export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height
         >
           <UrlTile urlTemplate={OSM_TILES} maximumZ={19} flipY={false} shouldReplaceMapContent />
           {/* white casing under the route, like Porter/Google route lines */}
+          {centerOnly ? null : (<>
           <Polyline coordinates={route} strokeColor="#FFFFFF" strokeWidth={9} lineCap="round" lineJoin="round" />
           <Polyline coordinates={route} strokeColor={showVehicle ? "rgba(11,87,208,0.35)" : colors.primary}
             strokeWidth={5.5} lineCap="round" lineJoin="round" />
-          {showVehicle && p > 0 ? (
+          {showVehicle && !vehicleLocation && p > 0 ? (
             <Polyline coordinates={travelled} strokeColor={colors.primary} strokeWidth={5.5} lineCap="round" lineJoin="round" />
           ) : null}
           <Marker coordinate={from} anchor={{ x: 0.5, y: 0.92 }} tracksViewChanges={false}>
@@ -170,8 +176,9 @@ export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height
           <Marker coordinate={to} anchor={{ x: 0.5, y: 0.92 }} tracksViewChanges={false}>
             <Pin label={dropLabel} kind="drop" />
           </Marker>
+          </>)}
           {showVehicle ? (
-            <Marker coordinate={vehicleAt} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false} zIndex={3}>
+            <Marker coordinate={vehicleAt} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={Boolean(vehicleLocation)} zIndex={3}>
               <VehicleMarker />
             </Marker>
           ) : null}

@@ -203,10 +203,10 @@ export function Label({ children, first }: { children: string; first?: boolean }
   const f = useF();
   return <Text style={[styles.label, first && { marginTop: 2 }, f(800)]}>{children}</Text>;
 }
-export function Chip({ label, sub, selected, onPress }: { label: string; sub?: string; selected?: boolean; onPress: () => void }) {
+export function Chip({ label, sub, selected, onPress, disabled }: { label: string; sub?: string; selected?: boolean; onPress: () => void; disabled?: boolean }) {
   const f = useF();
   return (
-    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipOn]}>
+    <Pressable disabled={disabled} onPress={onPress} style={[styles.chip, selected && styles.chipOn, disabled && { opacity: 0.4 }]}>
       <Text style={[styles.chipText, f(700), selected && { color: colors.navy }]}>{label}</Text>
       {sub ? <Text style={[styles.chipSub, f(600)]}>{sub}</Text> : null}
     </Pressable>
@@ -269,10 +269,10 @@ export function Avatar({ letter, size = 56 }: { letter: string; size?: number })
     </View>
   );
 }
-export function Plate() {
+export function Plate({ number = "AP 39 TX 4821" }: { number?: string }) {
   const f = useF();
   return (
-    <View style={styles.plate}><Text style={[styles.plateText, f(800)]}>AP 39 TX 4821</Text></View>
+    <View style={styles.plate}><Text style={[styles.plateText, f(800)]}>{number}</Text></View>
   );
 }
 export function RouteSummary({ pickup, drop, distanceKm }: { pickup: Place; drop: Place; distanceKm: number }) {
@@ -359,18 +359,23 @@ function routePoint(progress: number): [number, number] {
   return [ROUTE[seg][0] + (ROUTE[seg + 1][0] - ROUTE[seg][0]) * frac,
           ROUTE[seg][1] + (ROUTE[seg + 1][1] - ROUTE[seg][1]) * frac];
 }
-export function MockMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0 }:
-  { pickup?: Place; drop?: Place; pickupLabel: string; dropLabel: string; progress?: number; height?: number; showVehicle?: boolean; radiusTop?: number }) {
+export function MockMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0, vehicleLocation, centerOnly }:
+  { pickup?: Place; drop?: Place; pickupLabel: string; dropLabel: string; progress?: number; height?: number; showVehicle?: boolean; radiusTop?: number;
+    /** Live GPS; vehicle marker sits here instead of the route point. */
+    vehicleLocation?: { latitude: number; longitude: number } | null;
+    /** Plain real map centred on pickup (driver home): no route/pins. */
+    centerOnly?: boolean }) {
   const from = pickup ?? DEMO_PLACES.find(pl => pl.name === pickupLabel);
   const to = drop ?? DEMO_PLACES.find(pl => pl.name === dropLabel);
   const illustrated = (
     <IllustratedMap pickupLabel={pickupLabel} dropLabel={dropLabel} progress={progress}
       height={height} showVehicle={showVehicle} radiusTop={radiusTop} />
   );
-  if (!from || !to || from.id === to.id) return illustrated;
+  if (!from || !to || (from.id === to.id && !centerOnly)) return illustrated;
   return (
     <RealMap pickup={from} drop={to} pickupLabel={pickupLabel} dropLabel={dropLabel}
       progress={progress} height={height} showVehicle={showVehicle} radiusTop={radiusTop}
+      vehicleLocation={vehicleLocation} centerOnly={centerOnly}
       fallback={illustrated} />
   );
 }

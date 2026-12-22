@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from "@expo-google-fonts/manrope";
 import { NotoSansTelugu_500Medium, NotoSansTelugu_600SemiBold, NotoSansTelugu_700Bold, NotoSansTelugu_800ExtraBold } from "@expo-google-fonts/noto-sans-telugu";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { colors, type Booking, type BookingStatus, type Language } from "@vahanax/shared";
 import { BottomNav, LangContext, ToastProvider, useT, useToast } from "./components/ui";
 import { LoginScreen, OtpScreen, SplashScreen } from "./screens/AuthScreens";
@@ -16,7 +17,17 @@ type Screen = "splash" | "login" | "otp" | "registration" | "home" | "request" |
 const TAB_SCREENS: Screen[] = ["home", "earnings", "account"];
 
 export default function App() {
-  const [lang, setLang] = useState<Language>("te");
+  const [lang, setLangState] = useState<Language>("te");
+  // Language persists across restarts (AsyncStorage, per app install).
+  useEffect(() => {
+    AsyncStorage.getItem("vahanax-language")
+      .then(v => { if (v === "en" || v === "te") setLangState(v); })
+      .catch(() => undefined);
+  }, []);
+  const setLang = useCallback((l: Language) => {
+    setLangState(l);
+    void AsyncStorage.setItem("vahanax-language", l).catch(() => undefined);
+  }, []);
   const [fontsLoaded] = useFonts({
     Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold,
     NotoSansTelugu_500Medium, NotoSansTelugu_600SemiBold, NotoSansTelugu_700Bold, NotoSansTelugu_800ExtraBold,
@@ -57,6 +68,19 @@ function DriverApp() {
     return api.subscribeIncomingRequests(b => {
       if (TAB_SCREENS.includes(screenRef.current)) showRequest(b);
     });
+  }, [supabase, online, showRequest]);
+
+  // Re-check every 60s while online: scheduled bookings entering the 2h
+  // visibility window (and any missed realtime insert) pop up on their own.
+  useEffect(() => {
+    if (!supabase || !online) return;
+    const id = setInterval(() => {
+      if (!TAB_SCREENS.includes(screenRef.current)) return;
+      api.incomingRequest()
+        .then(b => { if (b && TAB_SCREENS.includes(screenRef.current)) showRequest(b); })
+        .catch(() => undefined);
+    }, 60000);
+    return () => clearInterval(id);
   }, [supabase, online, showRequest]);
 
   // Live location: while online (real mode), publish GPS to
@@ -193,6 +217,26 @@ function DriverApp() {
     if (!(await advanceTrip("delivered", "complete"))) setTripKey(k => k + 1);
   };
 
+  /**
+   * Session restore (splash with saved session, or fresh OTP login):
+   * restore online state, resume an active booking on the right screen,
+   * skip registration when already complete.
+   */
+  const enterApp = async () => {
+    if (!supabase) { go("home"); return; }
+    try {
+      const state = await api.driverState();
+      setOnlineState(state.isOnline);
+      if (state.activeBooking) {
+        setRequest(state.activeBooking);
+        go(state.activeBooking.status === "on_the_way" ? "trip" : "pickup");
+        return;
+      }
+      go(state.registrationComplete ? "home" : "registration");
+    } catch {
+      go("home");
+    }
+  };
   const bg = screen === "splash" ? colors.deepNavy
     : screen === "login" ? colors.loginBg
     : screen === "otp" ? "#fff"
@@ -202,9 +246,13 @@ function DriverApp() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={["top", "left", "right"]}>
       <StatusBar style={screen === "splash" ? "light" : "dark"} />
-      {screen === "splash" && <SplashScreen onDone={async () => go(await api.hasSession().catch(() => false) ? "home" : "login")} />}
+      {screen === "splash" && <SplashScreen onDone={async () => {
+        if (await api.hasSession().catch(() => false)) await enterApp();
+        else go("login");
+      }} />}
       {screen === "login" && <LoginScreen driver onOtpSent={p => { setPhone(p); go("otp"); }} />}
-      {screen === "otp" && <OtpScreen phone={phone} onBack={() => go("login")} onVerified={() => go("registration")} />}
+      {screen === "otp" && <OtpScreen phone={phone} onBack={() => go("login")}
+        onVerified={async () => { if (supabase) await enterApp(); else go("registration"); }} />}
       {screen === "registration" && <RegistrationScreen onDone={() => go("home")} />}
       {screen === "home" && <DriverHomeScreen online={online} setOnline={setOnline} onNewRequest={openRequest} />}
       {screen === "request" && <RequestScreen request={request}
@@ -215,11 +263,15 @@ function DriverApp() {
       {screen === "trip" && <DriverTripScreen key={tripKey} request={request} onComplete={completeTrip} />}
       {screen === "complete" && <DriverCompleteScreen request={request} go={go} />}
       {screen === "earnings" && <EarningsScreen />}
-      {screen === "account" && <DriverAccountScreen onLogout={() => {
-        // Best-effort: don't keep receiving requests after logout. Failure
-        // only leaves is_online true in the DB until the next toggle.
-        if (supabase && online) { void api.setOnline(false).catch(() => undefined); }
-        setOnlineState(false); setRequest(DEMO_REQUEST); void api.signOut().catch(() => undefined); go("login");
+      {screen === "account" && <DriverAccountScreen onLogout={async () => {
+        // Go offline first (awaited) so no requests arrive after logout,
+        // then sign out.
+        if (supabase && online) {
+          try { await api.setOnline(false); } catch { /* still sign out */ }
+        }
+        setOnlineState(false); setRequest(DEMO_REQUEST);
+        await api.signOut().catch(() => undefined);
+        go("login");
       }} />}
       {showTabs && (
         <BottomNav active={screen} onSelect={k => go(k as Screen)} tabs={[

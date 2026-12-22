@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, travelMins, weightLabel, SCHEDULE_HOURS, defaultScheduledAt, formatScheduledAt, scheduleDays, slotLabel,
+import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, parseArrivalDate, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, travelMins, weightLabel, SCHEDULE_HOURS, defaultScheduledAt, formatScheduledAt, scheduleDays, slotLabel,
   type Booking, type GoodsType, type SeafoodSubtype, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
@@ -14,6 +14,10 @@ const GOODS_ICON: Record<GoodsType, IconName> = {
   household: "home", shop_goods: "tag", construction: "truck", furniture: "box",
 };
 export const goodsIcon = (g: GoodsType) => GOODS_ICON[g];
+
+// Set once the farmer picks a pickup by hand; Home remounts must not
+// overwrite it with the GPS default.
+let pickupManuallyChanged = false;
 
 // ---------------- Home ----------------
 export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDraft: (d: BookingDraft) => void; go: (s: any) => void }) {
@@ -30,15 +34,18 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [picker, setPicker] = useState<null | "pickup">(null);
-  const [outsideArea, setOutsideArea] = useState(false);
+  const [outsideArea, setOutsideArea] = useState(
+    () => !isInKrishnaDistrict(draft.pickup.latitude ?? 0, draft.pickup.longitude ?? 0));
   useEffect(() => {
-    // Pickup defaults to the mobile's current location (like Porter).
-    // Outside Krishna District -> "We are not there yet" state.
+    // Pickup defaults to the mobile's current location (like Porter) —
+    // only while it is still the untouched prototype default. A manually
+    // changed (or rebooked) pickup survives Home remounts.
+    if (pickupManuallyChanged || draft.pickup.id !== DEMO_PLACES[0].id) return;
     let live = true;
     (async () => {
       try {
         const p = await currentPlace("pickup");
-        if (!live) return;
+        if (!live || pickupManuallyChanged) return;
         setDraft({ ...draft, pickup: p });
         setOutsideArea(!isInKrishnaDistrict(p.latitude ?? 0, p.longitude ?? 0));
       } catch { /* permission denied -> keep default pickup */ }
@@ -54,7 +61,7 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
           <Text style={[styles.promoTitle, f(800)]}>
             {tr("promoTitleA")}<Text style={styles.promoItalic}>{tr("promoTitleB")}</Text>{tr("promoTitleC")}
           </Text>
-          <Pressable style={styles.promoBtn} onPress={() => go("route")}>
+          <Pressable disabled={outsideArea} style={[styles.promoBtn, outsideArea && { opacity: 0.45 }]} onPress={() => go("route")}>
             <Text style={[styles.promoBtnText, f(800)]}>{tr("knowMore")}</Text>
           </Pressable>
           <View style={styles.promoArt}><VehicleArt type="medium_truck" width={190} /></View>
@@ -139,7 +146,7 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
         </View>
       </ScrollView>
       <MapPicker visible={picker !== null} kind="pickup" initial={draft.pickup} onClose={() => setPicker(null)}
-        onConfirm={(p) => { setDraft({ ...draft, pickup: p }); setOutsideArea(!isInKrishnaDistrict(p.latitude ?? 0, p.longitude ?? 0)); setPicker(null); }} />
+        onConfirm={(p) => { pickupManuallyChanged = true; setDraft({ ...draft, pickup: p }); setOutsideArea(!isInKrishnaDistrict(p.latitude ?? 0, p.longitude ?? 0)); setPicker(null); }} />
     </View>
   );
 }
@@ -167,7 +174,12 @@ function MandiSection({ real }: { real: boolean }) {
         {!real && <View style={styles.mandiSampleBadge}><Text style={[styles.mandiSampleText, f(800)]}>{tr("mandiSample")}</Text></View>}
       </View>
       <Text style={[styles.mandiSub, f(600)]}>{tr("mandiSub")}</Text>
-      {rates && rates.length ? (
+      {real && rates === null ? (
+        <View style={styles.mandiEmpty}>
+          <Icon name="wheat" size={24} color={colors.greenDark} />
+          <Text style={[styles.mandiEmptyTitle, f(800)]}>{tr("loadingRates")}</Text>
+        </View>
+      ) : rates && rates.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 4 }}>
           {rates.map(r => (
             <Pressable key={r.commodity} style={styles.mandiCard} onPress={() => setOpen(true)}>
@@ -199,7 +211,7 @@ function MandiSection({ real }: { real: boolean }) {
                   <Icon name={goodsIcon((r.commodity in GOODS_ICON ? r.commodity : "other") as GoodsType)} size={22} color={colors.greenDark} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.mandiName, f(800)]}>{name(r)}</Text>
-                    <Text style={[styles.mandiMarket, f(600)]}>{r.market}{r.arrivalDate && r.arrivalDate !== "sample" ? ` · ${r.arrivalDate}` : ""}</Text>
+                    <Text style={[styles.mandiMarket, f(600)]}>{r.market}{(() => { const d = parseArrivalDate(r.arrivalDate); return d ? ` · ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""; })()}</Text>
                   </View>
                   <Text style={[styles.mandiPrice, f(800)]}>{formatRupees(r.modalPrice)}<Text style={[styles.mandiPer, f(600)]}>{tr("mandiPerQuintal")}</Text></Text>
                 </View>
@@ -220,7 +232,14 @@ export function PlacePicker({ visible, kind, draft, setDraft, onClose }:
   const other = kind === "pickup" ? draft.drop : draft.pickup;
   const selected = kind === "pickup" ? draft.pickup : draft.drop;
   const [mapOpen, setMapOpen] = useState(false);
-  const applyPlace = (p: Place) => { setDraft(kind === "pickup" ? { ...draft, pickup: p } : { ...draft, drop: p }); onClose(); };
+  const applyPlace = (p: Place) => {
+    if (p.id === other.id
+      || (Math.abs(p.latitude - other.latitude) < 0.0001 && Math.abs(p.longitude - other.longitude) < 0.0001)) {
+      toast(tr("samePlaceToast")); return;
+    }
+    if (kind === "pickup") pickupManuallyChanged = true;
+    setDraft(kind === "pickup" ? { ...draft, pickup: p } : { ...draft, drop: p }); onClose();
+  };
   const useCurrent = async () => {
     try {
       const place = await currentPlace(kind);
@@ -283,27 +302,17 @@ export function PlacePicker({ visible, kind, draft, setDraft, onClose }:
 export function RouteScreen({ draft, setDraft, go, back }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const [picker, setPicker] = useState<null | "pickup" | "drop">(null);
-  const addStop = () => {
-    const stop = DEMO_PLACES.find(p => p.id !== draft.pickup.id && p.id !== draft.drop.id && p.id !== draft.stop?.id) ?? DEMO_PLACES[2];
-    setDraft({ ...draft, stop });
-    toast(tr("addStopToast", { place: stop.name }));
-  };
-  const stopRow = (place: Place, kind: "pickup" | "drop" | "stop") => (
+  const stopRow = (place: Place, kind: "pickup" | "drop") => (
     <View style={styles.stopRow}>
-      <View style={[styles.arrowCircle, { backgroundColor: kind === "pickup" ? colors.pickupGreen : kind === "drop" ? colors.red : "#F59E0B" }]}>
-        <Icon name={kind === "pickup" ? "arrowUp" : kind === "drop" ? "arrowDown" : "pin"} size={18} color="#fff" />
+      <View style={[styles.arrowCircle, { backgroundColor: kind === "pickup" ? colors.pickupGreen : colors.red }]}>
+        <Icon name={kind === "pickup" ? "arrowUp" : "arrowDown"} size={18} color="#fff" />
       </View>
-      <Pressable style={[styles.stopBox, kind === "drop" && styles.stopBoxDrop]} onPress={() => kind !== "stop" && setPicker(kind)}>
-        <Text style={[styles.stopName, f(800)]} numberOfLines={1}>
-          {kind === "stop" ? `${tr("stop")} · ${place.name}` : place.name}
-        </Text>
+      <Pressable style={[styles.stopBox, kind === "drop" && styles.stopBoxDrop]} onPress={() => setPicker(kind)}>
+        <Text style={[styles.stopName, f(800)]} numberOfLines={1}>{place.name}</Text>
         <Text style={[styles.stopAddr, f(600)]} numberOfLines={1}>
-          {kind === "stop" ? (lang === "te" ? place.noteTe : place.noteEn) : (place.noteEn && place.id.includes("-") ? place.noteEn : `${place.name}, ${tr("krishnaDistrict")}`)}
+          {place.noteEn && place.id.includes("-") ? place.noteEn : `${place.name}, ${tr("krishnaDistrict")}`}
         </Text>
       </Pressable>
-      {kind === "drop" ? (
-        <Pressable style={styles.plusBtn} onPress={addStop}><Icon name="plus" size={22} color={colors.primary} /></Pressable>
-      ) : null}
     </View>
   );
   return (
@@ -313,7 +322,6 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
         <View style={styles.routeCard}>
           {stopRow(draft.pickup, "pickup")}
           <View style={styles.rail} />
-          {draft.stop ? <>{stopRow(draft.stop, "stop")}<View style={styles.rail} /></> : null}
           {stopRow(draft.drop, "drop")}
         </View>
         <View style={styles.mapCard}>
@@ -332,10 +340,24 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
           </Pressable>
         </View>
       </ScrollView>
-      <View style={styles.footer}><PrimaryButton label={tr("continue")} onPress={() => go("load")} /></View>
+      <View style={styles.footer}><PrimaryButton label={tr("continue")} onPress={() => {
+        if (draft.pickup.id === draft.drop.id
+          || (Math.abs(draft.pickup.latitude - draft.drop.latitude) < 0.0001
+            && Math.abs(draft.pickup.longitude - draft.drop.longitude) < 0.0001)) {
+          toast(tr("samePlaceToast")); return;
+        }
+        go("load");
+      }} /></View>
       <MapPicker visible={picker !== null} kind={picker ?? "pickup"}
         initial={picker === "drop" ? draft.drop : draft.pickup} onClose={() => setPicker(null)}
-        onConfirm={(p) => { setDraft(picker === "drop" ? { ...draft, drop: p } : { ...draft, pickup: p }); setPicker(null); }} />
+        onConfirm={(p) => {
+          const other = picker === "drop" ? draft.pickup : draft.drop;
+          if (Math.abs(p.latitude - other.latitude) < 0.0001 && Math.abs(p.longitude - other.longitude) < 0.0001) {
+            toast(tr("samePlaceToast")); return;
+          }
+          if (picker !== "drop") pickupManuallyChanged = true;
+          setDraft(picker === "drop" ? { ...draft, drop: p } : { ...draft, pickup: p }); setPicker(null);
+        }} />
     </View>
   );
 }
@@ -343,7 +365,7 @@ export function RouteScreen({ draft, setDraft, go, back }: any) {
 // ---------------- Load details ----------------
 const WEIGHT_CHIPS = [250, 500, 1000, 2000, 5000, 10000];
 export function LoadScreen({ draft, setDraft, go, back }: any) {
-  const tr = useT(); const f = useF(); const { lang } = useLang();
+  const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
   const setWeight = (weightKg: number) => setDraft({ ...draft, weightKg });
   return (
@@ -402,9 +424,24 @@ export function LoadScreen({ draft, setDraft, go, back }: any) {
         </View>
         {draft.when === "scheduled" ? (() => {
           const sel = draft.scheduledAt ? new Date(draft.scheduledAt) : new Date(defaultScheduledAt());
+          const slotTime = (day: Date, hour: number) =>
+            new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, 0, 0, 0).getTime();
           const setSlot = (day: Date, hour: number) => {
             const d = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, 0, 0, 0);
             setDraft({ ...draft, when: "scheduled" as WhenType, scheduledAt: d.toISOString() });
+          };
+          // Picking a day whose selected hour already passed moves to the
+          // next future slot (next day 6 AM if today is done).
+          const setDay = (day: Date) => {
+            let hour = sel.getHours();
+            if (slotTime(day, hour) <= Date.now()) {
+              hour = SCHEDULE_HOURS.find(h => slotTime(day, h) > Date.now()) ?? -1;
+              if (hour === -1) {
+                const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+                setSlot(next, SCHEDULE_HOURS[0]); return;
+              }
+            }
+            setSlot(day, hour);
           };
           const days = scheduleDays();
           return (
@@ -416,13 +453,14 @@ export function LoadScreen({ draft, setDraft, go, back }: any) {
                     label={i === 0 ? tr("todayWord") : i === 1 ? tr("tomorrowWord")
                       : day.toLocaleDateString(lang === "te" ? "te-IN" : "en-IN", { weekday: "short", day: "numeric", month: "short" })}
                     selected={sel.toDateString() === day.toDateString()}
-                    onPress={() => setSlot(day, sel.getHours())} />
+                    onPress={() => setDay(day)} />
                 ))}
               </ScrollView>
               <Label>{tr("pickTime")}</Label>
               <View style={styles.chips}>
                 {SCHEDULE_HOURS.map(h => (
                   <Chip key={h} label={slotLabel(h)} selected={sel.getHours() === h}
+                    disabled={slotTime(sel, h) <= Date.now()}
                     onPress={() => setSlot(sel, h)} />
                 ))}
               </View>
@@ -440,6 +478,10 @@ export function LoadScreen({ draft, setDraft, go, back }: any) {
       </ScrollView>
       <View style={styles.footer}>
         <PrimaryButton label={tr("seeVehicles")} onPress={() => {
+          if (draft.when === "scheduled"
+            && (!draft.scheduledAt || new Date(draft.scheduledAt).getTime() <= Date.now())) {
+            toast(tr("scheduledPastToast")); return;
+          }
           const rec = recommendVehicle(draft.weightKg, distanceKm, draft.goodsType);
           const current = VEHICLES.find(v => v.type === draft.vehicleType);
           if (!current || current.capacityKg < draft.weightKg) setDraft({ ...draft, vehicleType: rec });
@@ -585,7 +627,7 @@ export function ReviewScreen({ draft, setDraft, go, back, onBook }: any) {
           </View>
           <Text style={[styles.changeGoods, f(800)]} onPress={() => go("load")}>{tr("changeGoods")}</Text>
         </View>
-        <View style={styles.offersCard}>
+        {api.mode !== "supabase" && <View style={styles.offersCard}>
           <Text style={[styles.offersTitle, f(800)]}>{tr("offers")}</Text>
           <Pressable style={styles.couponBtn} onPress={() => toast(tr("couponToast"))}>
             <View style={styles.couponIcon}><Icon name="tag" size={22} color={colors.whatsapp} /></View>
@@ -596,7 +638,7 @@ export function ReviewScreen({ draft, setDraft, go, back, onBook }: any) {
             <Icon name="chevronRight" size={19} color="#98A6BA" />
           </Pressable>
           <Text style={[styles.earnCoins, f(700)]}>{tr("earnCoins")}</Text>
-        </View>
+        </View>}
         <Label>{tr("fareSummary")}</Label>
         <Card>
           {rate.perHour ? (

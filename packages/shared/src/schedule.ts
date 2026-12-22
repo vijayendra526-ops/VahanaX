@@ -37,9 +37,14 @@ export function defaultScheduledAt(): string {
   return d.toISOString();
 }
 
-/** Driver visibility: book-now always; scheduled only within next 2 hours. */
+/**
+ * Driver visibility: book-now always; scheduled only from 2 hours before
+ * pickup until 30 minutes after it (past-due requests stop being offered,
+ * with a short grace so a just-due trip is not stranded unaccepted).
+ */
 export function isRequestVisibleNow(scheduledAt?: string | null, now = Date.now()): boolean {
   if (!scheduledAt) return true;
   const t = new Date(scheduledAt).getTime();
-  return Number.isNaN(t) || t <= now + 2 * 60 * 60 * 1000;
+  if (Number.isNaN(t)) return true;
+  return t <= now + 2 * 60 * 60 * 1000 && t >= now - 30 * 60 * 1000;
 }

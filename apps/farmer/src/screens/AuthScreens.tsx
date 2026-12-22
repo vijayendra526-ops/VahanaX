@@ -139,15 +139,20 @@ export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) 
   const tr = useT(); const f = useF(); const toast = useToast();
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const submit = async () => {
+    if (busy) return;
     const digits = phone.replace(/\D/g, "");
     if (!/^[6-9]\d{9}$/.test(digits)) { setError(tr("invalidPhone")); return; }
+    setBusy(true); setError("");
     try {
       await mockApi.sendOtp(digits);
     } catch (e) {
       // Real (Supabase) mode only: SMS send failed. Mock mode never throws.
       setError(e instanceof Error ? e.message : tr("invalidPhone"));
       return;
+    } finally {
+      setBusy(false);
     }
     if (mockApi.mode === "mock") toast(`OTP: 123456`);
     onOtpSent(digits);
@@ -175,7 +180,7 @@ export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) 
                 placeholder={tr("phonePlaceholder")} placeholderTextColor={colors.placeholder} />
             </View>
             {error ? <Text style={[styles.error, f(600)]}>{error}</Text> : null}
-            <View style={{ marginTop: 18 }}><PrimaryButton label={tr("sendOtp")} onPress={submit} /></View>
+            <View style={{ marginTop: 18 }}><PrimaryButton label={tr("sendOtp")} onPress={submit} disabled={busy} /></View>
             {mockApi.mode === "mock" ? <Text style={[styles.demoHint, f(600)]}>{tr("protoDemo")}</Text> : null}
           </View>
         </View>
@@ -186,15 +191,32 @@ export function LoginScreen({ onOtpSent, driver }: { onOtpSent: (phone: string) 
 
 // ---------- OTP ----------
 export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVerified: () => void; onBack: () => void }) {
-  const tr = useT(); const f = useF();
+  const tr = useT(); const f = useF(); const toast = useToast();
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
+  // Resend cooldown so repeated taps cannot burn SMS/OTP attempts.
+  const [cooldown, setCooldown] = useState(30);
   const refs = useRef<(React.ElementRef<typeof TextInput> | null)[]>([]);
-  const spin = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true }));
-    loop.start(); return () => loop.stop();
-  }, [spin]);
+    if (cooldown <= 0) return;
+    const id = setTimeout(() => setCooldown(c => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [cooldown]);
+  const resend = async () => {
+    if (busy || resending || cooldown > 0) return;
+    setResending(true); setError("");
+    try {
+      await mockApi.sendOtp(phone);
+      setCooldown(30);
+      toast(tr("otpResent"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tr("actionFailedToast"));
+    } finally {
+      setResending(false);
+    }
+  };
   const setDigit = (i: number, v: string) => {
     const clean = v.replace(/\D/g, "");
     if (clean.length > 1) { // paste / autofill
@@ -207,13 +229,17 @@ export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVeri
     if (clean && i < 5) refs.current[i + 1]?.focus();
   };
   const verify = async () => {
+    if (busy) return;
     if (digits.join("").length !== 6) { setError(tr("invalidOtp")); return; }
+    setBusy(true); setError("");
     try {
       await mockApi.verifyOtp(phone, digits.join(""));
     } catch (e) {
       // Real (Supabase) mode only: wrong/expired OTP. Mock mode never throws.
       setError(e instanceof Error ? e.message : tr("invalidOtp"));
       return;
+    } finally {
+      setBusy(false);
     }
     onVerified();
   };
@@ -237,23 +263,22 @@ export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVeri
                 textContentType="oneTimeCode" autoComplete="sms-otp" placeholder="0" placeholderTextColor={colors.placeholder} />
             ))}
           </View>
-          <View style={styles.waitRow}>
-            <Animated.View style={[styles.spinner, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }]} />
-            <Text style={[styles.sentText, f(600)]}>{tr("waitingOtp")}</Text>
-          </View>
+          <Text style={[styles.otpHint, f(600)]}>{tr("otpEnterHint")}</Text>
           {mockApi.mode === "mock" ? <Text style={[styles.otpHint, f(600)]}>{tr("demoOtpHint")}</Text> : null}
           {error ? <Text style={[styles.error, f(600)]}>{error}</Text> : null}
           <Text style={[styles.resendLabel, f(800)]}>{tr("resendOtp")}</Text>
           <View style={styles.resendRow}>
-            <Pressable style={[styles.resend, { borderColor: colors.whatsapp }]} onPress={() => mockApi.sendOtp(phone)}>
-              <Icon name="chat" size={18} color={colors.whatsapp} /><Text style={[styles.resendText, f(800), { color: colors.whatsapp }]}>WhatsApp</Text>
-            </Pressable>
-            <Pressable style={[styles.resend, { borderColor: colors.primary }]} onPress={() => mockApi.sendOtp(phone)}>
-              <Icon name="chat" size={18} color={colors.primary} /><Text style={[styles.resendText, f(800), { color: colors.primary }]}>SMS</Text>
+            <Pressable disabled={busy || resending || cooldown > 0}
+              style={[styles.resend, { borderColor: colors.primary }, (busy || resending || cooldown > 0) && { opacity: 0.45 }]}
+              onPress={resend}>
+              <Icon name="chat" size={18} color={colors.primary} />
+              <Text style={[styles.resendText, f(800), { color: colors.primary }]}>
+                {cooldown > 0 ? tr("otpResendIn", { s: cooldown }) : "SMS"}
+              </Text>
             </Pressable>
           </View>
           <View style={{ flex: 1, minHeight: 26 }} />
-          <PrimaryButton label={tr("verify")} onPress={verify} />
+          <PrimaryButton label={tr("verify")} onPress={verify} disabled={busy} />
         </View>
       )}
     </AuthShell>

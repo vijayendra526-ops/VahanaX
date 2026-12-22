@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { colors, estimateFare, formatRupees, formatScheduledAt, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverLocation, type StringKey } from "@vahanax/shared";
+import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { colors, estimateFare, formatRupees, formatScheduledAt, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverIdentity, type DriverLocation, type StringKey } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { DEMO_DRIVER, TRIP_OTP, api } from "../services/mockApi";
 
@@ -34,6 +34,19 @@ const kmBetween = (aLat: number, aLng: number, bLat: number, bLng: number) => {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng / 2) ** 2;
   return R * 2 * Math.asin(Math.sqrt(h));
 };
+/** Assigned driver name/plate/phone (real mode; RLS booking-party read). */
+function useDriverIdentity(driverId?: string) {
+  const [identity, setIdentity] = useState<DriverIdentity | null>(null);
+  useEffect(() => {
+    if (!REAL || !driverId) { setIdentity(null); return; }
+    let live = true;
+    api.fetchDriverIdentity(driverId)
+      .then(v => { if (live) setIdentity(v); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [driverId]);
+  return identity;
+}
 const LIVE_STATUSES = ["requested", "accepted", "arriving_pickup", "loading", "on_the_way"];
 const bookingKind = (b: Booking) => LIVE_STATUSES.includes(b.status) ? "live" : b.status === "delivered" ? "done" : "cancelled";
 const bookingDate = (iso: string, lang: string) => {
@@ -136,27 +149,39 @@ function BounceDot({ delay }: { delay: number }) {
 export function AssignedScreen({ draft, booking, go }: any) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const driverLoc = useDriverLocation(booking?.driverId);
-  const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
-  const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
+  const identity = useDriverIdentity(booking?.driverId);
+  const pickup = booking?.pickup ?? draft.pickup;
+  const drop = booking?.drop ?? draft.drop;
+  const vehicleType = booking?.vehicleType ?? draft.vehicleType;
+  const distanceKm = placeDistanceKm(pickup, drop);
+  const fare = booking?.fare ?? estimateFare(vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
+  const driverName = REAL ? (identity?.name || tr("driverAssignedGeneric")) : tr("driverName");
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <AppHead title={tr("driverFound")} sub={tr("bookingConfirmed")} step={3} steps={4} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={210} progress={0.12} vehicleLocation={driverLoc} />
+        <MockMap pickup={pickup} drop={drop} pickupLabel={pickup.name} dropLabel={drop.name} height={210}
+          progress={REAL ? undefined : 0.12} showVehicle={REAL ? Boolean(driverLoc) : true} vehicleLocation={driverLoc} />
         <View style={styles.pad}>
           <Card style={{ borderRadius: 18 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-              <Avatar letter={REAL ? tr("driverAssignedGeneric").charAt(0) : "S"} />
+              <Avatar letter={driverName.trim().charAt(0).toUpperCase() || "D"} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.driverName, f(800)]}>{REAL ? tr("driverAssignedGeneric") : tr("driverName")}</Text>
+                <Text style={[styles.driverName, f(800)]}>{driverName}</Text>
                 <Text style={[styles.driverSub, f(600)]}>{REAL
-                  ? tr(`vehicle_${draft.vehicleType}` as StringKey)
-                  : `${tr(`vehicle_${draft.vehicleType}` as StringKey)} · ★ ${DEMO_DRIVER.rating} · ${DEMO_DRIVER.trips} ${tr("trips")}`}</Text>
-                {!REAL && <Plate />}
+                  ? `${tr(`vehicle_${vehicleType}` as StringKey)}${identity?.rating ? ` · ★ ${identity.rating}` : ""}`
+                  : `${tr(`vehicle_${vehicleType}` as StringKey)} · ★ ${DEMO_DRIVER.rating} · ${DEMO_DRIVER.trips} ${tr("trips")}`}</Text>
+                {REAL
+                  ? (identity?.vehicleNumber ? <Plate number={identity.vehicleNumber} /> : null)
+                  : <Plate />}
               </View>
             </View>
             <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-              <Pressable style={styles.callBtn} onPress={() => toast(REAL ? tr("callDriverUnavailable") : tr("callDriverToast"))}>
+              <Pressable style={styles.callBtn} onPress={() => {
+                if (REAL && identity?.phone) {
+                  void Linking.openURL(`tel:${identity.phone}`).catch(() => toast(tr("callDriverUnavailable")));
+                } else toast(REAL ? tr("callDriverUnavailable") : tr("callDriverToast"));
+              }}>
                 <Icon name="phone" size={18} color="#fff" /><Text style={[styles.callText, f(800)]}>{tr("call")}</Text>
               </Pressable>
               <Pressable style={styles.msgBtn} onPress={() => toast(REAL ? tr("messageDriverUnavailable") : tr("chatDriverToast"))}>
@@ -177,13 +202,13 @@ export function AssignedScreen({ draft, booking, go }: any) {
                 <Text style={[styles.etaBig, f(800), REAL && { fontSize: 18 }]}>{REAL ? tr("driverOnWay") : tr("eta12")}</Text>
                 <Text style={[styles.driverSub, f(600)]}>{REAL
                     ? (driverLoc
-                        ? `${tr("driverLiveLocation")} · ${tr("driverKmAway", { km: kmBetween(driverLoc.latitude, driverLoc.longitude, draft.pickup.latitude, draft.pickup.longitude).toFixed(1) })}`
+                        ? `${tr("driverLiveLocation")} · ${tr("driverKmAway", { km: kmBetween(driverLoc.latitude, driverLoc.longitude, pickup.latitude, pickup.longitude).toFixed(1) })}`
                         : tr("driverLocationWaiting"))
                     : tr("etaSub")}</Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[styles.etaBig, f(800)]}>{formatRupees(fare.total)}</Text>
-                <Text style={[styles.driverSub, f(600)]}>{draft.paymentMethod === "upi" ? tr("upiPayment") : tr("cashPayment")}</Text>
+                <Text style={[styles.driverSub, f(600)]}>{(booking?.paymentMethod ?? draft.paymentMethod) === "upi" ? tr("upiPayment") : tr("cashPayment")}</Text>
               </View>
             </View>
           </Card>
@@ -201,6 +226,11 @@ export function TrackingScreen({ draft, booking, go }: any) {
   const [realStatus, setRealStatus] = useState<string | null>(booking?.status ?? null);
   const [driverId, setDriverId] = useState<string | undefined>(booking?.driverId);
   const driverLoc = useDriverLocation(driverId);
+  const identity = useDriverIdentity(driverId);
+  const pickup = booking?.pickup ?? draft.pickup;
+  const drop = booking?.drop ?? draft.drop;
+  const vehicleType = booking?.vehicleType ?? draft.vehicleType;
+  const driverName = REAL ? (identity?.name || tr("driverAssignedGeneric")) : tr("driverName");
   const doneRef = useRef(false);
   useEffect(() => {
     if (REAL) return; // real progress comes from booking status below
@@ -228,33 +258,39 @@ export function TrackingScreen({ draft, booking, go }: any) {
   }, [progress, go]);
   const eta = Math.max(1, Math.round(42 * (1 - progress / 100)));
   const steps = [tr("stepPicked"), tr("stepOnWay"), tr("stepNear")];
-  const activeStep = progress < 15 ? 0 : progress < 80 ? 1 : 2;
+  // Real mode: step comes from booking status, never an invented %.
+  const activeStep = REAL
+    ? (realStatus === "delivered" ? 2 : realStatus === "on_the_way" ? 1 : 0)
+    : progress < 15 ? 0 : progress < 80 ? 1 : 2;
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={252} progress={progress / 100} vehicleLocation={driverLoc} />
+        <MockMap pickup={pickup} drop={drop} pickupLabel={pickup.name} dropLabel={drop.name} height={252}
+          progress={REAL ? undefined : progress / 100} showVehicle={REAL ? Boolean(driverLoc) : true} vehicleLocation={driverLoc} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
             <View>
               <Text style={[styles.trackEta, f(800), REAL && { fontSize: 22 }]}>{REAL && realStatus ? tr(`status_${realStatus}` as StringKey) : `${eta} ${tr("min")}`}</Text>
-              <Text style={[styles.trackSub, f(600)]}>{tr("toReach", { place: draft.drop.name })}</Text>
+              <Text style={[styles.trackSub, f(600)]}>{tr("toReach", { place: drop.name })}</Text>
               {REAL ? (
                 <Text style={[styles.liveLoc, f(700)]}>
                   {driverLoc
                     ? `${tr("driverLiveLocation")} · ${tr("driverKmAway", { km: kmBetween(driverLoc.latitude, driverLoc.longitude,
-                        (realStatus === "on_the_way" ? draft.drop : draft.pickup).latitude,
-                        (realStatus === "on_the_way" ? draft.drop : draft.pickup).longitude).toFixed(1) })}`
+                        (realStatus === "on_the_way" ? drop : pickup).latitude,
+                        (realStatus === "on_the_way" ? drop : pickup).longitude).toFixed(1) })}`
                     : tr("driverLocationWaiting")}
                 </Text>
               ) : null}
             </View>
+            {REAL ? null : (
             <View style={{ alignItems: "flex-end" }}>
               <Text style={[styles.trackPct, f(800)]}>{Math.round(progress)}%</Text>
               <Text style={[styles.trackSub, f(600)]}>{tr("tripCompletePct")}</Text>
             </View>
+            )}
           </View>
-          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View>
+          {REAL ? null : <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View>}
           <View style={styles.stepsRow}>
             {steps.map((s, i) => (
               <View key={s} style={styles.stepCol}>
@@ -270,13 +306,15 @@ export function TrackingScreen({ draft, booking, go }: any) {
           </View>
           <Card style={{ borderRadius: 18, marginTop: 16 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 13 }}>
-              <Avatar letter={REAL ? tr("driverAssignedGeneric").charAt(0) : "S"} size={50} />
+              <Avatar letter={driverName.trim().charAt(0).toUpperCase() || "D"} size={50} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.driverName, f(800)]}>{REAL ? tr("driverAssignedGeneric") : tr("driverName")}</Text>
+                <Text style={[styles.driverName, f(800)]}>{driverName}</Text>
                 <Text style={[styles.driverSub, f(600)]}>{REAL
-                  ? tr(`vehicle_${draft.vehicleType}` as StringKey)
-                  : `${tr(`vehicle_${draft.vehicleType}` as StringKey)} · ★ ${DEMO_DRIVER.rating}`}</Text>
-                {!REAL && <Plate />}
+                  ? `${tr(`vehicle_${vehicleType}` as StringKey)}${identity?.rating ? ` · ★ ${identity.rating}` : ""}`
+                  : `${tr(`vehicle_${vehicleType}` as StringKey)} · ★ ${DEMO_DRIVER.rating}`}</Text>
+                {REAL
+                  ? (identity?.vehicleNumber ? <Plate number={identity.vehicleNumber} /> : null)
+                  : <Plate />}
               </View>
             </View>
           </Card>
@@ -295,38 +333,62 @@ export function TrackingScreen({ draft, booking, go }: any) {
 }
 
 // ---------------- Complete (farmer) ----------------
-export function CompleteScreen({ draft, go }: any) {
+export function CompleteScreen({ draft, booking, go }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
-  const [stars, setStars] = useState(5);
-  const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
-  const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
+  const [stars, setStars] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const pickup = booking?.pickup ?? draft.pickup;
+  const drop = booking?.drop ?? draft.drop;
+  const goodsType = booking?.goodsType ?? draft.goodsType;
+  const weightKg = booking?.weightKg ?? draft.weightKg;
+  const paymentMethod = booking?.paymentMethod ?? draft.paymentMethod;
+  const distanceKm = placeDistanceKm(pickup, drop);
+  const fare = booking?.fare ?? estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
   const tripFare = fare.total + fare.discount;
+  const finish = async () => {
+    if (busy) return;
+    if (stars > 0 && REAL && booking?.id && booking?.driverId) {
+      setBusy(true);
+      try {
+        await api.rateBooking(booking.id, stars);
+        toast(tr("starsGiven", { n: stars }));
+      } catch {
+        toast(tr("actionFailedToast")); // stay: tap Done to retry the rating
+        return;
+      } finally {
+        setBusy(false);
+      }
+    } else if (stars > 0) {
+      toast(tr("starsGiven", { n: stars }));
+    }
+    go("bookings");
+  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.pad}>
         <View style={{ alignItems: "center", paddingTop: 14 }}>
           <View style={styles.successRing}><Icon name="check" size={40} color={colors.green} strokeWidth={3} /></View>
           <Text style={[styles.completeTitle, f(800)]}>{tr("completeTitle")}</Text>
-          <Text style={[styles.completeSub, f(600)]}>{draft.pickup.name} → {draft.drop.name} · {tr(`goods_${draft.goodsType}` as StringKey)} {weightLabel(lang, draft.weightKg)}</Text>
+          <Text style={[styles.completeSub, f(600)]}>{pickup.name} → {drop.name} · {tr(`goods_${goodsType}` as StringKey)} {weightLabel(lang, weightKg)}</Text>
         </View>
         <Card style={{ borderRadius: 18, marginTop: 20 }}>
           <BillRow label={tr("tripFare")} value={formatRupees(tripFare)} />
           <BillRow label={tr("launchOfferShort")} value={`−${formatRupees(fare.discount)}`} green />
-          <BillRow label={draft.paymentMethod === "upi" ? tr("payByUpi") : tr("payCashDriver")} value={formatRupees(fare.total)} bold />
+          <BillRow label={paymentMethod === "upi" ? tr("payByUpi") : tr("payCashDriver")} value={formatRupees(fare.total)} bold />
         </Card>
         <Text style={[styles.rateLabel, f(800)]}>{tr("howWasDriver")}</Text>
-        <Stars rating={stars} onRate={n => { setStars(n); toast(tr("starsGiven", { n })); }} />
+        <Stars rating={stars} onRate={setStars} />
         <Text style={[styles.rateHint, f(600)]}>{tr("tapStars")}</Text>
       </ScrollView>
       <View style={styles.footer}>
-        <PrimaryButton label={tr("payAndFinish", { fare: formatRupees(fare.total) })} onPress={() => { toast(tr("paymentDoneToast")); go("bookings"); }} />
+        <PrimaryButton label={tr("done")} disabled={busy} onPress={finish} />
       </View>
     </View>
   );
 }
 
 // ---------------- Bookings ----------------
-export function BookingsScreen({ draft, go }: any) {
+export function BookingsScreen({ draft, go, onOpenBooking }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const realBookings = useRealBookings();
   const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
@@ -338,16 +400,21 @@ export function BookingsScreen({ draft, go }: any) {
     { status: "cancelled", when: tr("nov28"), route: "Pamarru → Vijayawada Outskirts", meta: `${tr("goods_turmeric")} 800 ${tr("kg")} · ${tr("vehicle_mini_truck")}`, fare: "—", link: "" },
   ] as const;
   const rows = REAL
-    ? (realBookings ?? []).map(b => ({
-        status: bookingKind(b),
-        when: b.scheduledAt ? formatScheduledAt(b.scheduledAt, lang) : bookingDate(b.createdAt, lang),
-        route: `${b.pickup.name} → ${b.drop.name}`,
-        meta: `${tr(`goods_${b.goodsType}` as StringKey)} ${weightLabel(lang, b.weightKg)} · ${tr(`vehicle_${b.vehicleType}` as StringKey)}`,
-        fare: b.status === "cancelled" ? "—" : formatRupees(b.fare.total),
-        link: bookingKind(b) === "live" ? tr("track") : "",
-        label: tr(`status_${b.status}` as StringKey),
-      }))
-    : demoRows.map(r => ({ ...r, label: "" }));
+    ? (realBookings ?? []).map(b => {
+        const farScheduled = b.status === "requested" && b.scheduledAt
+          && new Date(b.scheduledAt).getTime() > Date.now() + 2 * 60 * 60 * 1000;
+        return {
+          status: bookingKind(b),
+          when: b.scheduledAt ? formatScheduledAt(b.scheduledAt, lang) : bookingDate(b.createdAt, lang),
+          route: `${b.pickup.name} → ${b.drop.name}`,
+          meta: `${tr(`goods_${b.goodsType}` as StringKey)} ${weightLabel(lang, b.weightKg)} · ${tr(`vehicle_${b.vehicleType}` as StringKey)}`,
+          fare: b.status === "cancelled" ? "—" : formatRupees(b.fare.total),
+          link: bookingKind(b) === "live" && !farScheduled ? tr("track") : "",
+          label: farScheduled ? tr("scheduledFor") : tr(`status_${b.status}` as StringKey),
+          booking: b as Booking | undefined,
+        };
+      })
+    : demoRows.map(r => ({ ...r, label: "", booking: undefined as Booking | undefined }));
   const pill = (status: string, label: string) => status === "live"
     ? { bg: "#FFF3D6", fg: "#9A6A00", label: label || tr("liveTrip") }
     : status === "done" ? { bg: colors.greenTint, fg: colors.greenDark, label: label || tr("completed") }
@@ -362,7 +429,11 @@ export function BookingsScreen({ draft, go }: any) {
           const p = pill(r.status, r.label);
           return (
             <Pressable key={i} style={styles.bookingCard}
-              onPress={() => r.status === "live" ? go("tracking") : toast(REAL ? tr("receiptToast", { route: r.route, fare: r.fare }) : tr("tripDetailsToast"))}>
+              onPress={() => {
+                if (REAL && r.booking && r.status === "live" && onOpenBooking) { onOpenBooking(r.booking); return; }
+                if (r.status === "live") { go("tracking"); return; }
+                toast(REAL ? tr("receiptToast", { route: r.route, fare: r.fare }) : tr("tripDetailsToast"));
+              }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                 <View style={[styles.statusPill, { backgroundColor: p.bg }]}>
                   <Text style={[styles.statusText, f(800), { color: p.fg }]}>{p.label}</Text>
@@ -400,7 +471,9 @@ export function WalletScreen({ go }: any) {
         </View>
         <Text style={[styles.sectionLabel, f(800)]}>{tr("recentActivity")}</Text>
         {REAL ? (
-          paidTrips.length === 0
+          realBookings === null
+            ? <EmptyCard title={tr("loadingWallet")} sub="" />
+            : paidTrips.length === 0
             ? <EmptyCard title={tr("noPayments")} sub={tr("noPaymentsSub")} />
             : <MenuList items={paidTrips.map(b => ({
                 icon: "truck" as const,
@@ -463,7 +536,9 @@ export function PaymentsScreen({ draft, setDraft }: any) {
         </View>
         <Text style={[styles.sectionLabel, f(800)]}>{tr("paymentHistory")}</Text>
         {REAL ? (
-          paidTrips.length === 0
+          realBookings === null
+            ? <EmptyCard title={tr("loadingPayments")} sub="" />
+            : paidTrips.length === 0
             ? <EmptyCard title={tr("noPayments")} sub={tr("noPaymentsSub")} />
             : <MenuList items={paidTrips.map(b => ({
                 icon: b.paymentMethod,
@@ -506,7 +581,7 @@ export function AccountScreen({ draft, go, onLogout }: any) {
           </View>
         </View>
         <View style={styles.statGrid}>
-          <Stat value={REAL ? String(realBookings?.length ?? 0) : "14"} label={tr("statTrips")} />
+          <Stat value={REAL ? (realBookings === null ? "—" : String(realBookings.length)) : "14"} label={tr("statTrips")} />
           <Stat value={api.mode === "supabase" ? "—" : "4.9"} label={tr("statRating")} />
           <Stat value={REAL ? savedReal : "₹640"} label={tr("statSaved")} />
         </View>

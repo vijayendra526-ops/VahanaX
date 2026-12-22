@@ -59,8 +59,9 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
     return Array.isArray(json?.records) ? json.records : [];
   };
   try {
-    let records: any[] = await load({ "filters[district]": "Krishna" });
-    if (!records.length) records = await load({ "filters[state]": "Andhra Pradesh" });
+    // Krishna District only: no state-wide fallback, so the "Krishna
+    // District" label is never shown over another district's prices.
+    const records: any[] = await load({ "filters[district]": "Krishna" });
     const rates: MandiRate[] = [];
     for (const r of records) {
       const goods = WANTED.get(String(r.commodity ?? "").toLowerCase()) || String(r.commodity ?? "").trim();
@@ -80,7 +81,7 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
     const byGoods = new Map<string, MandiRate>();
     for (const rate of rates) {
       const prev = byGoods.get(rate.commodity);
-      if (!prev || rate.arrivalDate > prev.arrivalDate) byGoods.set(rate.commodity, rate);
+      if (!prev || arrivalTime(rate.arrivalDate) > arrivalTime(prev.arrivalDate)) byGoods.set(rate.commodity, rate);
     }
     const known = MANDI_COMMODITIES.map(c => byGoods.get(c.goods)).filter(Boolean) as MandiRate[];
     const rest = [...byGoods.values()].filter(r => !known.includes(r)).slice(0, 8);
@@ -90,6 +91,27 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
     return { status: "error" };
   }
 }
+
+/**
+ * Agmarknet arrival dates arrive as DD/MM/YYYY (sometimes DD-MM-YYYY or
+ * ISO). Parse explicitly — string comparison puts "02/01/2027" before
+ * "28/12/2026" and Date.parse reads DD/MM as MM/DD.
+ */
+export function parseArrivalDate(value: string): Date | null {
+  const s = String(value ?? "").trim();
+  let m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (m) {
+    const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) {
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+const arrivalTime = (value: string): number => parseArrivalDate(value)?.getTime() ?? 0;
 
 /** Clearly-labelled sample rates for mock/demo mode only. */
 export const SAMPLE_MANDI_RATES: MandiRate[] = [

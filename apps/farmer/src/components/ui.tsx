@@ -204,10 +204,10 @@ export function Label({ children, first }: { children: string; first?: boolean }
   const f = useF();
   return <Text style={[styles.label, first && { marginTop: 2 }, f(800)]}>{children}</Text>;
 }
-export function Chip({ label, sub, selected, onPress }: { label: string; sub?: string; selected?: boolean; onPress: () => void }) {
+export function Chip({ label, sub, selected, onPress, disabled }: { label: string; sub?: string; selected?: boolean; onPress: () => void; disabled?: boolean }) {
   const f = useF();
   return (
-    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipOn]}>
+    <Pressable disabled={disabled} onPress={onPress} style={[styles.chip, selected && styles.chipOn, disabled && { opacity: 0.4 }]}>
       <Text style={[styles.chipText, f(700), selected && { color: colors.navy }]}>{label}</Text>
       {sub ? <Text style={[styles.chipSub, f(600)]}>{sub}</Text> : null}
     </Pressable>
@@ -270,10 +270,10 @@ export function Avatar({ letter, size = 56 }: { letter: string; size?: number })
     </View>
   );
 }
-export function Plate() {
+export function Plate({ number = "AP 39 TX 4821" }: { number?: string }) {
   const f = useF();
   return (
-    <View style={styles.plate}><Text style={[styles.plateText, f(800)]}>AP 39 TX 4821</Text></View>
+    <View style={styles.plate}><Text style={[styles.plateText, f(800)]}>{number}</Text></View>
   );
 }
 export function RouteSummary({ pickup, drop, distanceKm }: { pickup: Place; drop: Place; distanceKm: number }) {

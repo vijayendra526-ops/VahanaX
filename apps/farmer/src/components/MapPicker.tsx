@@ -44,6 +44,8 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
   });
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searching = searchFocused || query.trim().length > 0;
   const [results, setResults] = useState<{ name: string; sub: string; lat: number; lon: number }[]>([]);
   const searchTimer = useRef<any>(null);
   const onSearch = (q: string) => {
@@ -68,7 +70,7 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
     const reg = { latitude: r.lat, longitude: r.lon, latitudeDelta: 0.01, longitudeDelta: 0.01 };
     setRegion(reg); setLabel(r.name); setSub(r.sub);
     mapRef.current?.animateToRegion(reg, 600);
-    setResults([]); setQuery(""); Keyboard.dismiss();
+    setResults([]); setQuery(""); setSearchFocused(false); Keyboard.dismiss();
   };
   const [label, setLabel] = useState(initial.name);
   const [sub, setSub] = useState(initial.noteEn);
@@ -161,10 +163,12 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
               style={[styles.searchInput, f(600)]}
               value={query}
               onChangeText={onSearch}
-              placeholder={kind === "pickup" ? "Where is your Pickup?" : "Where is your Drop?"}
+              placeholder={kind === "pickup" ? tr("wherePickup") : tr("whereDrop")}
               placeholderTextColor={colors.muted}
               returnKeyType="search"
-              onSubmitEditing={() => Keyboard.dismiss()}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onSubmitEditing={() => { setSearchFocused(false); Keyboard.dismiss(); }}
               autoCorrect={false}
             />
           </View>
@@ -186,7 +190,7 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
           <Icon name="chevronLeft" size={22} color={colors.ink} />
         </Pressable>
 
-        <Pressable style={styles.targetBtn} onPress={goCurrent}>
+        {!searching && <Pressable style={styles.targetBtn} onPress={goCurrent}>
           {busy ? <ActivityIndicator color={colors.primary} /> : (
             <Svg width={26} height={26} viewBox="0 0 24 24">
               <Circle cx="12" cy="12" r="6.5" stroke={colors.ink} strokeWidth="2" fill="none" />
@@ -194,18 +198,18 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
               <Path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke={colors.ink} strokeWidth="2" strokeLinecap="round" />
             </Svg>
           )}
-        </Pressable>
+        </Pressable>}
 
-        <Pressable style={[styles.targetBtn, { bottom: 208 }]} onPress={() => {
+        {!searching && <Pressable style={[styles.targetBtn, { bottom: 208 }]} onPress={() => {
           const r = { ...region, latitudeDelta: region.latitudeDelta > 0.03 ? 0.01 : 0.08, longitudeDelta: region.longitudeDelta > 0.03 ? 0.01 : 0.08 };
           setRegion(r); mapRef.current?.animateToRegion(r, 500);
         }}>
           <Svg width={24} height={24} viewBox="0 0 24 24">
             <Path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke={colors.ink} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </Svg>
-        </Pressable>
+        </Pressable>}
 
-        <View style={styles.bottom}>
+        {!searching && <View style={styles.bottom}>
           <View style={styles.labelCard}>
             <View style={[styles.labelDot, { backgroundColor: pinColor }]}>
               <Icon name={kind === "pickup" ? "arrowUp" : "arrowDown"} size={14} color="#fff" />
@@ -219,7 +223,7 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
             label={kind === "pickup" ? tr("confirmPickupLocation") : tr("confirmDropLocation")}
             onPress={confirm}
           />
-        </View>
+        </View>}
         <Text style={styles.attribution}>© OpenStreetMap contributors</Text>
       </View>
     </Modal>
