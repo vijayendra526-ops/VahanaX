@@ -158,7 +158,7 @@ function MandiSection({ real }: { real: boolean }) {
       .catch(() => { if (live) setRates([]); });
     return () => { live = false; };
   }, [real]);
-  const name = (r: MandiRate) => tr(`goods_${r.commodity}` as StringKey);
+  const name = (r: MandiRate) => (r.commodity in GOODS_ICON ? tr(`goods_${r.commodity}` as StringKey) : r.commodity);
   return (
     <View style={{ marginBottom: 18 }}>
       <View style={styles.mandiHead}>
@@ -170,7 +170,7 @@ function MandiSection({ real }: { real: boolean }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 4 }}>
           {rates.map(r => (
             <Pressable key={r.commodity} style={styles.mandiCard} onPress={() => setOpen(true)}>
-              <Icon name={goodsIcon(r.commodity as GoodsType)} size={22} color={colors.greenDark} />
+              <Icon name={goodsIcon((r.commodity in GOODS_ICON ? r.commodity : "other") as GoodsType)} size={22} color={colors.greenDark} />
               <Text style={[styles.mandiName, f(800)]}>{name(r)}</Text>
               <Text style={[styles.mandiPrice, f(800)]}>{formatRupees(r.modalPrice)}<Text style={[styles.mandiPer, f(600)]}>{tr("mandiPerQuintal")}</Text></Text>
               <Text style={[styles.mandiMarket, f(600)]} numberOfLines={1}>{r.market}</Text>
@@ -195,7 +195,7 @@ function MandiSection({ real }: { real: boolean }) {
             <ScrollView showsVerticalScrollIndicator={false}>
               {(rates ?? []).map(r => (
                 <View key={r.commodity} style={styles.mandiRow}>
-                  <Icon name={goodsIcon(r.commodity as GoodsType)} size={22} color={colors.greenDark} />
+                  <Icon name={goodsIcon((r.commodity in GOODS_ICON ? r.commodity : "other") as GoodsType)} size={22} color={colors.greenDark} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.mandiName, f(800)]}>{name(r)}</Text>
                     <Text style={[styles.mandiMarket, f(600)]}>{r.market}{r.arrivalDate && r.arrivalDate !== "sample" ? ` · ${r.arrivalDate}` : ""}</Text>

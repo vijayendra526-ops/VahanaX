@@ -62,7 +62,7 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
     const rates: MandiRate[] = [];
     for (const r of records) {
       if (!String(r.district ?? "").toLowerCase().includes("krishna")) continue;
-      const goods = WANTED.get(String(r.commodity ?? "").toLowerCase());
+      const goods = WANTED.get(String(r.commodity ?? "").toLowerCase()) || String(r.commodity ?? "").trim();
       const modal = Number(r.modal_price);
       if (!goods || !Number.isFinite(modal) || modal <= 0) continue;
       rates.push({
@@ -81,7 +81,9 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
       const prev = byGoods.get(rate.commodity);
       if (!prev || rate.arrivalDate > prev.arrivalDate) byGoods.set(rate.commodity, rate);
     }
-    const out = MANDI_COMMODITIES.map(c => byGoods.get(c.goods)).filter(Boolean) as MandiRate[];
+    const known = MANDI_COMMODITIES.map(c => byGoods.get(c.goods)).filter(Boolean) as MandiRate[];
+    const rest = [...byGoods.values()].filter(r => !known.includes(r)).slice(0, 8);
+    const out = [...known, ...rest];
     return out.length ? { status: "ok", rates: out } : { status: "empty" };
   } catch {
     return { status: "error" };
