@@ -70,7 +70,7 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
         commodity: goods,
         market: String(r.market ?? ""),
         district: String(r.district ?? "Krishna"),
-        modalPrice: modal,
+        modalPrice: Math.round(modal),
         minPrice: Number(r.min_price) || undefined,
         maxPrice: Number(r.max_price) || undefined,
         arrivalDate: String(r.arrival_date ?? ""),

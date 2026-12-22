@@ -182,7 +182,7 @@ function MandiSection({ real }: { real: boolean }) {
           <Icon name="wheat" size={24} color={colors.greenDark} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.mandiEmptyTitle, f(800)]}>{tr("mandiEmpty")}</Text>
-            <Text style={[styles.mandiEmptySub, f(600)]}>{tr("mandiEmptySub")}{status ? ` (${status})` : ""}</Text>
+            <Text style={[styles.mandiEmptySub, f(600)]}>{tr("mandiEmptySub")}</Text>
           </View>
         </View>
       )}
