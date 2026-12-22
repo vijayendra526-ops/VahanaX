@@ -360,8 +360,9 @@ function routePoint(progress: number): [number, number] {
   return [ROUTE[seg][0] + (ROUTE[seg + 1][0] - ROUTE[seg][0]) * frac,
           ROUTE[seg][1] + (ROUTE[seg + 1][1] - ROUTE[seg][1]) * frac];
 }
-export function MockMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0 }:
-  { pickup?: Place; drop?: Place; pickupLabel: string; dropLabel: string; progress?: number; height?: number; showVehicle?: boolean; radiusTop?: number }) {
+export function MockMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0, vehicleLocation }:
+  { pickup?: Place; drop?: Place; pickupLabel: string; dropLabel: string; progress?: number; height?: number; showVehicle?: boolean; radiusTop?: number;
+    vehicleLocation?: { latitude: number; longitude: number } | null }) {
   const from = pickup ?? DEMO_PLACES.find(pl => pl.name === pickupLabel);
   const to = drop ?? DEMO_PLACES.find(pl => pl.name === dropLabel);
   const illustrated = (
@@ -372,6 +373,7 @@ export function MockMap({ pickup, drop, pickupLabel, dropLabel, progress, height
   return (
     <RealMap pickup={from} drop={to} pickupLabel={pickupLabel} dropLabel={dropLabel}
       progress={progress} height={height} showVehicle={showVehicle} radiusTop={radiusTop}
+      vehicleLocation={vehicleLocation}
       fallback={illustrated} />
   );
 }

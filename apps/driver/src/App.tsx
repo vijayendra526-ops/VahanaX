@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import * as Location from "expo-location";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from "@expo-google-fonts/manrope";
@@ -57,6 +58,40 @@ function DriverApp() {
       if (TAB_SCREENS.includes(screenRef.current)) showRequest(b);
     });
   }, [supabase, online, showRequest]);
+
+  // Live location: while online (real mode), publish GPS to
+  // driver_locations so the farmer can watch the vehicle move. Stops on
+  // offline/logout/unmount. Permission denied -> toast once, stay online
+  // for requests, never crash.
+  const locToastShown = useRef(false);
+  useEffect(() => {
+    if (!supabase || !online) return;
+    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") {
+          if (!locToastShown.current) { locToastShown.current = true; toast(tr("locationDenied")); }
+          return;
+        }
+        const watch = await Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 25 },
+          pos => {
+            void api.updateDriverLocation(
+              pos.coords.latitude, pos.coords.longitude,
+              pos.coords.heading != null && pos.coords.heading >= 0 ? pos.coords.heading : undefined,
+            ).catch(() => undefined); // transient network: next fix retries
+          },
+        );
+        if (cancelled) watch.remove(); else sub = watch;
+      } catch {
+        if (!locToastShown.current) { locToastShown.current = true; toast(tr("locationDenied")); }
+      }
+    })();
+    return () => { cancelled = true; sub?.remove(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabase, online]);
 
   /** Fetch the oldest open request. Returns true if one was shown. */
   const fetchRequest = async (): Promise<boolean> => {

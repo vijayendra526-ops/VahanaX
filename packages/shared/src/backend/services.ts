@@ -3,7 +3,7 @@ import { DEMO_PLACES } from "../catalog";
 import { DEFAULT_RATE_CONFIG, estimateFare } from "../pricing";
 import { placeDistanceKm } from "../catalog";
 import type {
-  Booking, BookingStatus, GoodsType, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
+  Booking, BookingStatus, DriverLocation, GoodsType, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
 } from "../types";
 import { getBackendConfig, type BackendMode } from "./config";
 import { getSupabaseClient, type SessionStorage } from "./supabaseClient";
@@ -61,6 +61,11 @@ export interface VahanaXServices {
   respondToRequest(id: string, accept: boolean): Promise<{ ok: true; accept: boolean }>;
   updateTripStatus(id: string, status: BookingStatus): Promise<{ ok: true; status: BookingStatus }>;
   updateDriverLocation(latitude: number, longitude: number, heading?: number): Promise<{ ok: true }>;
+  /** One-time fetch of a driver's last known GPS position (null if none). */
+  fetchDriverLocation(driverId: string): Promise<DriverLocation | null>;
+  /** Live GPS updates for a driver: fires once with the current row (if
+   *  any), then on every realtime change. Returns an unsubscribe fn. */
+  subscribeDriverLocation(driverId: string, onChange: (loc: DriverLocation) => void): Unsubscribe;
   earnings(): Promise<{ today: number; week: number; tripsToday: number }>;
 }
 
@@ -131,6 +136,8 @@ export function createMockServices(role: AppRole): VahanaXServices {
     async respondToRequest(_id, accept) { await delay(300); return { ok: true, accept }; },
     async updateTripStatus(id, status) { await delay(200); setStatus(id, status); return { ok: true, status }; },
     async updateDriverLocation() { return { ok: true }; },
+    async fetchDriverLocation() { return null; }, // mock: no real GPS
+    subscribeDriverLocation() { return () => undefined; },
     async earnings() { await delay(200); return { today: 2840, week: 13260, tripsToday: 6 }; },
   };
 }
@@ -144,6 +151,14 @@ const rowToPlace = (prefix: "pickup" | "drop", r: Row): Place => ({
   noteEn: "", noteTe: "", x: 0, y: 0,
   latitude: r[`${prefix}_lat`], longitude: r[`${prefix}_lng`],
 });
+
+export function rowToDriverLocation(r: Row): DriverLocation {
+  return {
+    driverId: r.driver_id,
+    latitude: Number(r.latitude), longitude: Number(r.longitude),
+    heading: r.heading ?? null, updatedAt: r.updated_at,
+  };
+}
 
 export function bookingRowToBooking(r: Row): Booking {
   return {
@@ -326,6 +341,25 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         { onConflict: "driver_id" });
       throwIf(error);
       return { ok: true };
+    },
+    async fetchDriverLocation(driverId) {
+      const { data, error } = await client.from("driver_locations")
+        .select("*").eq("driver_id", driverId).maybeSingle();
+      throwIf(error);
+      return data ? rowToDriverLocation(data as Row) : null;
+    },
+    subscribeDriverLocation(driverId, onChange) {
+      let live = true;
+      // One-time fetch first so the marker shows immediately, then realtime.
+      services.fetchDriverLocation(driverId)
+        .then(loc => { if (live && loc) onChange(loc); })
+        .catch(() => undefined); // RLS/transient: realtime may still deliver
+      const channel = client.channel(`driver-location:${driverId}`)
+        .on("postgres_changes",
+          { event: "*", schema: "public", table: "driver_locations", filter: `driver_id=eq.${driverId}` },
+          payload => { if (payload.new) onChange(rowToDriverLocation(payload.new as Row)); })
+        .subscribe();
+      return () => { live = false; void client.removeChannel(channel); };
     },
     async earnings() {
       const driverId = await requireUserId();

@@ -107,9 +107,12 @@ class MapBoundary extends React.Component<{ fallback: React.ReactNode; children:
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0, fallback }:
+export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height = 252, showVehicle = true, radiusTop = 0, fallback, vehicleLocation }:
   { pickup: Place; drop: Place; pickupLabel: string; dropLabel: string; progress?: number; height?: number;
-    showVehicle?: boolean; radiusTop?: number; fallback: React.ReactNode }) {
+    showVehicle?: boolean; radiusTop?: number; fallback: React.ReactNode;
+    /** Live driver GPS; when set the vehicle marker sits here instead of
+     *  the progress-interpolated point on the route. */
+    vehicleLocation?: LatLng | null }) {
   const from = useMemo(() => coordOf(pickup), [pickup]);
   const to = useMemo(() => coordOf(drop), [drop]);
   const [route, setRoute] = useState<LatLng[]>([from, to]);
@@ -123,7 +126,18 @@ export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height
   }, [from, to]);
 
   const p = progress ?? 0;
-  const { point: vehicleAt, travelled } = useMemo(() => pointAlong(route, p), [route, p]);
+  const { point: routePoint, travelled } = useMemo(() => pointAlong(route, p), [route, p]);
+  const vehicleAt = vehicleLocation ?? routePoint;
+  // First live fix: widen the view once so an off-route driver is visible;
+  // later fixes just move the marker (never fight the user's zoom).
+  const fittedLive = useRef(false);
+  useEffect(() => {
+    if (!vehicleLocation || fittedLive.current) return;
+    fittedLive.current = true;
+    mapRef.current?.fitToCoordinates([from, to, vehicleLocation], {
+      edgePadding: { top: 64, right: 64, bottom: 44, left: 64 }, animated: true,
+    });
+  }, [vehicleLocation, from, to]);
   const initialRegion = useMemo(() => ({
     latitude: (from.latitude + to.latitude) / 2,
     longitude: (from.longitude + to.longitude) / 2,
@@ -161,7 +175,7 @@ export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height
           <Polyline coordinates={route} strokeColor="#FFFFFF" strokeWidth={9} lineCap="round" lineJoin="round" />
           <Polyline coordinates={route} strokeColor={showVehicle ? "rgba(11,87,208,0.35)" : colors.primary}
             strokeWidth={5.5} lineCap="round" lineJoin="round" />
-          {showVehicle && p > 0 ? (
+          {showVehicle && !vehicleLocation && p > 0 ? (
             <Polyline coordinates={travelled} strokeColor={colors.primary} strokeWidth={5.5} lineCap="round" lineJoin="round" />
           ) : null}
           <Marker coordinate={from} anchor={{ x: 0.5, y: 0.92 }} tracksViewChanges={false}>
@@ -171,7 +185,7 @@ export function RealMap({ pickup, drop, pickupLabel, dropLabel, progress, height
             <Pin label={dropLabel} kind="drop" />
           </Marker>
           {showVehicle ? (
-            <Marker coordinate={vehicleAt} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false} zIndex={3}>
+            <Marker coordinate={vehicleAt} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={Boolean(vehicleLocation)} zIndex={3}>
               <VehicleMarker />
             </Marker>
           ) : null}

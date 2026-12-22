@@ -26,3 +26,9 @@ export interface Booking {
   paymentMethod: "cash"|"upi"; loadingHelp: boolean; when: WhenType; createdAt: string; pickupOtp?: string;
 }
 export interface DriverProfile { id: string; name: string; phone: string; vehicleType: VehicleType; vehicleNumber: string; rating: number; isOnline: boolean; }
+
+/** Live driver GPS position (driver_locations row). */
+export interface DriverLocation {
+  driverId: string; latitude: number; longitude: number;
+  heading?: number | null; updatedAt: string;
+}

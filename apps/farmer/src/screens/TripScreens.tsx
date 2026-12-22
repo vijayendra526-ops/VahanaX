@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { colors, estimateFare, formatRupees, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type StringKey } from "@vahanax/shared";
+import { colors, estimateFare, formatRupees, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverLocation, type StringKey } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { DEMO_DRIVER, TRIP_OTP, api } from "../services/mockApi";
 
@@ -19,6 +19,21 @@ function useRealBookings() {
   }, []);
   return bookings;
 }
+/** Live GPS of the assigned driver (real mode only; mock stays demo). */
+function useDriverLocation(driverId?: string) {
+  const [loc, setLoc] = useState<DriverLocation | null>(null);
+  useEffect(() => {
+    if (!REAL || !driverId) { setLoc(null); return; }
+    return api.subscribeDriverLocation(driverId, setLoc);
+  }, [driverId]);
+  return loc;
+}
+const kmBetween = (aLat: number, aLng: number, bLat: number, bLng: number) => {
+  const R = 6371, rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(bLat - aLat), dLng = rad(bLng - aLng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.asin(Math.sqrt(h));
+};
 const LIVE_STATUSES = ["requested", "accepted", "arriving_pickup", "loading", "on_the_way"];
 const bookingKind = (b: Booking) => LIVE_STATUSES.includes(b.status) ? "live" : b.status === "delivered" ? "done" : "cancelled";
 const bookingDate = (iso: string, lang: string) => {
@@ -120,13 +135,14 @@ function BounceDot({ delay }: { delay: number }) {
 // ---------------- Driver assigned (farmer) ----------------
 export function AssignedScreen({ draft, booking, go }: any) {
   const tr = useT(); const f = useF(); const toast = useToast();
+  const driverLoc = useDriverLocation(booking?.driverId);
   const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
   const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <AppHead title={tr("driverFound")} sub={tr("bookingConfirmed")} step={3} steps={4} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={210} progress={0.12} />
+        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={210} progress={0.12} vehicleLocation={driverLoc} />
         <View style={styles.pad}>
           <Card style={{ borderRadius: 18 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
@@ -159,7 +175,11 @@ export function AssignedScreen({ draft, booking, go }: any) {
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
               <View>
                 <Text style={[styles.etaBig, f(800), REAL && { fontSize: 18 }]}>{REAL ? tr("driverOnWay") : tr("eta12")}</Text>
-                <Text style={[styles.driverSub, f(600)]}>{REAL ? tr("driverOnWaySub") : tr("etaSub")}</Text>
+                <Text style={[styles.driverSub, f(600)]}>{REAL
+                    ? (driverLoc
+                        ? `${tr("driverLiveLocation")} · ${tr("driverKmAway", { km: kmBetween(driverLoc.latitude, driverLoc.longitude, draft.pickup.latitude, draft.pickup.longitude).toFixed(1) })}`
+                        : tr("driverLocationWaiting"))
+                    : tr("etaSub")}</Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[styles.etaBig, f(800)]}>{formatRupees(fare.total)}</Text>
@@ -179,6 +199,8 @@ export function TrackingScreen({ draft, booking, go }: any) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const [progress, setProgress] = useState(8);
   const [realStatus, setRealStatus] = useState<string | null>(booking?.status ?? null);
+  const [driverId, setDriverId] = useState<string | undefined>(booking?.driverId);
+  const driverLoc = useDriverLocation(driverId);
   const doneRef = useRef(false);
   useEffect(() => {
     if (REAL) return; // real progress comes from booking status below
@@ -188,7 +210,7 @@ export function TrackingScreen({ draft, booking, go }: any) {
   useEffect(() => {
     if (!REAL || !booking) return;
     const byStatus: Record<string, number> = { requested: 5, accepted: 15, arriving_pickup: 30, loading: 45, on_the_way: 70, delivered: 100, cancelled: 0 };
-    const apply = (b: Booking) => { if (b.id === booking.id) { setRealStatus(b.status); setProgress(byStatus[b.status] ?? 5); } };
+    const apply = (b: Booking) => { if (b.id === booking.id) { setRealStatus(b.status); setDriverId(b.driverId); setProgress(byStatus[b.status] ?? 5); } };
     apply(booking);
     const unsubscribe = api.subscribeBooking(booking.id, apply);
     const poll = setInterval(() => {
@@ -210,13 +232,22 @@ export function TrackingScreen({ draft, booking, go }: any) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={252} progress={progress / 100} />
+        <MockMap pickup={draft.pickup} drop={draft.drop} pickupLabel={draft.pickup.name} dropLabel={draft.drop.name} height={252} progress={progress / 100} vehicleLocation={driverLoc} />
         <View style={styles.trackSheet}>
           <View style={styles.grip} />
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
             <View>
               <Text style={[styles.trackEta, f(800), REAL && { fontSize: 22 }]}>{REAL && realStatus ? tr(`status_${realStatus}` as StringKey) : `${eta} ${tr("min")}`}</Text>
               <Text style={[styles.trackSub, f(600)]}>{tr("toReach", { place: draft.drop.name })}</Text>
+              {REAL ? (
+                <Text style={[styles.liveLoc, f(700)]}>
+                  {driverLoc
+                    ? `${tr("driverLiveLocation")} · ${tr("driverKmAway", { km: kmBetween(driverLoc.latitude, driverLoc.longitude,
+                        (realStatus === "on_the_way" ? draft.drop : draft.pickup).latitude,
+                        (realStatus === "on_the_way" ? draft.drop : draft.pickup).longitude).toFixed(1) })}`
+                    : tr("driverLocationWaiting")}
+                </Text>
+              ) : null}
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={[styles.trackPct, f(800)]}>{Math.round(progress)}%</Text>
@@ -531,6 +562,7 @@ const styles = StyleSheet.create({
   trackEta: { fontSize: 29, lineHeight: 32, color: colors.navy, letterSpacing: -0.3 },
   trackSub: { fontSize: 13, color: colors.muted, marginTop: 2 },
   trackPct: { fontSize: 17, color: colors.ink },
+  liveLoc: { fontSize: 13, color: colors.greenDark, marginTop: 3 },
   progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.border, marginTop: 16, overflow: "hidden" },
   progressFill: { height: 8, borderRadius: 4, backgroundColor: colors.legacyBlue },
   stepsRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 16, paddingHorizontal: 4 },
