@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import MapView, { UrlTile, type Region } from "react-native-maps";
 import * as Location from "expo-location";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -43,6 +43,33 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
     latitude: initial.latitude, longitude: initial.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02,
   });
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<{ name: string; sub: string; lat: number; lon: number }[]>([]);
+  const searchTimer = useRef<any>(null);
+  const onSearch = (q: string) => {
+    setQuery(q);
+    clearTimeout(searchTimer.current);
+    if (q.trim().length < 3) { setResults([]); return; }
+    searchTimer.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=in&q=${encodeURIComponent(q)}`,
+          { headers: { "Accept-Language": "en" } });
+        const data = await res.json();
+        setResults((data || []).map((d: any) => ({
+          name: (d.display_name || "").split(",")[0],
+          sub: d.display_name || "",
+          lat: parseFloat(d.lat), lon: parseFloat(d.lon),
+        })));
+      } catch { setResults([]); }
+    }, 500);
+  };
+  const goResult = (r: { name: string; sub: string; lat: number; lon: number }) => {
+    if (kind === "pickup" && !isInKrishnaDistrict(r.lat, r.lon)) { toast(tr("noServiceHere")); return; }
+    const reg = { latitude: r.lat, longitude: r.lon, latitudeDelta: 0.01, longitudeDelta: 0.01 };
+    setRegion(reg); setLabel(r.name); setSub(r.sub);
+    mapRef.current?.animateToRegion(reg, 600);
+    setResults([]); setQuery("");
+  };
   const [label, setLabel] = useState(initial.name);
   const [sub, setSub] = useState(initial.noteEn);
 
@@ -122,7 +149,38 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
           <View style={styles.pinShadow} />
         </View>
 
-        <Pressable style={styles.backBtn} onPress={onClose}>
+        <View style={styles.searchWrap}>
+          <Pressable style={styles.searchBack} onPress={onClose}>
+            <Icon name="chevronLeft" size={22} color={colors.ink} />
+          </Pressable>
+          <View style={styles.searchBar}>
+            <View style={[styles.labelDot, { backgroundColor: pinColor }]}>
+              <Icon name={kind === "pickup" ? "arrowUp" : "arrowDown"} size={14} color="#fff" />
+            </View>
+            <TextInput
+              style={[styles.searchInput, f(600)]}
+              value={query}
+              onChangeText={onSearch}
+              placeholder={kind === "pickup" ? "Where is your Pickup?" : "Where is your Drop?"}
+              placeholderTextColor={colors.muted}
+              returnKeyType="search"
+            />
+          </View>
+        </View>
+        {results.length > 0 && (
+          <ScrollView style={styles.results} keyboardShouldPersistTaps="handled">
+            {results.map((r, i) => (
+              <Pressable key={i} style={styles.resultRow} onPress={() => goResult(r)}>
+                <Icon name="pin" size={18} color={colors.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.resultName, f(700)]} numberOfLines={1}>{r.name}</Text>
+                  <Text style={[styles.resultSub, f(600)]} numberOfLines={1}>{r.sub}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+        <Pressable style={[styles.backBtn, { display: "none" }]} onPress={onClose}>
           <Icon name="chevronLeft" size={22} color={colors.ink} />
         </Pressable>
 
@@ -179,5 +237,13 @@ const styles = StyleSheet.create({
   labelDot: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   labelText: { fontSize: 15.5, color: colors.ink },
   labelSub: { fontSize: 12.5, color: colors.muted, marginTop: 2 },
+  searchWrap: { position: "absolute", top: 52, left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 10 },
+  searchBack: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#101828", shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  searchBar: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6, shadowColor: "#101828", shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  searchInput: { flex: 1, fontSize: 15.5, color: colors.ink, paddingVertical: 10, minWidth: 0 },
+  results: { position: "absolute", top: 116, left: 16, right: 16, maxHeight: 320, backgroundColor: "#fff", borderRadius: 16, shadowColor: "#101828", shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 6 },
+  resultRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: colors.border },
+  resultName: { fontSize: 14.5, color: colors.ink },
+  resultSub: { fontSize: 12, color: colors.muted, marginTop: 1 },
   attribution: { position: "absolute", left: 8, bottom: 6, fontSize: 9, color: "rgba(16,24,40,0.55)", backgroundColor: "rgba(255,255,255,0.65)", paddingHorizontal: 4, borderRadius: 3, overflow: "hidden" },
 });
