@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { VEHICLES, colors, formatRupees, weightLabel, type Booking, type StringKey, type VehicleType } from "@vahanax/shared";
+import { VEHICLES, colors, formatRupees, formatScheduledAt, weightLabel, type Booking, type StringKey, type VehicleType } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, Chip, GhostButton, GradientFill, Icon, Label, Logo, MenuList, MockMap, Plate, PrimaryButton, RouteSummary, Stars, Toggle, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { TRIP_OTP, api } from "../services/mockApi";
 
@@ -161,6 +161,7 @@ export function RequestScreen({ request, onAccept, onReject }: { request: Bookin
             <Meta label={tr("distance")} value={`${request.fare.distanceKm} ${tr("km")}`} />
             <Meta label={tr(`goods_${request.goodsType}` as StringKey) + (request.goodsType === "seafood" && request.goodsDetail ? ` · ${tr(`seafood_${request.goodsDetail}` as StringKey)}` : "")} value={weightLabel(lang, request.weightKg)} />
             <Meta label={tr("loadingHelpShort")} value={request.loadingHelp ? (REAL ? "✓" : tr("helpers2")) : "—"} />
+            {request.scheduledAt ? <Meta label={tr("scheduledFor")} value={formatScheduledAt(request.scheduledAt, lang)} /> : null}
           </View>
           <View style={styles.earnBox}>
             <Text style={[styles.earnLabel, f(700)]}>{tr(REAL ? "yourEarnings" : "yourEarnings90")}</Text>

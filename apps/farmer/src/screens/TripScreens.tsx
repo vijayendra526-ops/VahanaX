@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { colors, estimateFare, formatRupees, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverLocation, type StringKey } from "@vahanax/shared";
+import { colors, estimateFare, formatRupees, formatScheduledAt, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverLocation, type StringKey } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { DEMO_DRIVER, TRIP_OTP, api } from "../services/mockApi";
 
@@ -340,7 +340,7 @@ export function BookingsScreen({ draft, go }: any) {
   const rows = REAL
     ? (realBookings ?? []).map(b => ({
         status: bookingKind(b),
-        when: bookingDate(b.createdAt, lang),
+        when: b.scheduledAt ? formatScheduledAt(b.scheduledAt, lang) : bookingDate(b.createdAt, lang),
         route: `${b.pickup.name} → ${b.drop.name}`,
         meta: `${tr(`goods_${b.goodsType}` as StringKey)} ${weightLabel(lang, b.weightKg)} · ${tr(`vehicle_${b.vehicleType}` as StringKey)}`,
         fare: b.status === "cancelled" ? "—" : formatRupees(b.fare.total),

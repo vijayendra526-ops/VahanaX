@@ -2,6 +2,6 @@ import type { GoodsType, Place, SeafoodSubtype, ServiceType, VehicleType, WhenTy
 export interface BookingDraft {
   serviceType: ServiceType; pickup: Place; drop: Place; stop: Place | null;
   goodsType: GoodsType; goodsDetail?: SeafoodSubtype; weightKg: number; vehicleType: VehicleType;
-  loadingHelp: boolean; paymentMethod: "cash" | "upi"; when: WhenType;
+  loadingHelp: boolean; paymentMethod: "cash" | "upi"; when: WhenType; scheduledAt?: string;
 }
 export type FarmerScreen = "splash"|"login"|"otp"|"home"|"route"|"load"|"vehicle"|"review"|"finding"|"assigned"|"tracking"|"complete"|"bookings"|"wallet"|"payments"|"account";

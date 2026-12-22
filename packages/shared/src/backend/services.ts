@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEMO_PLACES } from "../catalog";
 import { DEFAULT_RATE_CONFIG, estimateFare } from "../pricing";
 import { placeDistanceKm } from "../catalog";
+import { isRequestVisibleNow } from "../schedule";
 import type {
   Booking, BookingStatus, DriverLocation, GoodsType, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
 } from "../types";
@@ -33,6 +34,7 @@ export interface CreateBookingInput {
   loadingHelp: boolean;
   paymentMethod: "cash" | "upi";
   when: WhenType;
+  scheduledAt?: string;
 }
 
 export interface AuthResult { ok: true; userId: string; farmerId: string; driverId: string }
@@ -183,6 +185,7 @@ export function bookingRowToBooking(r: Row): Booking {
     when: r.when_type ?? "now",
     createdAt: r.created_at,
     pickupOtp: r.pickup_otp ?? undefined,
+    scheduledAt: r.scheduled_at ?? undefined,
   };
 }
 
@@ -259,6 +262,8 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         loading_help_fee: fare.loadingHelpFee, discount: fare.discount,
         total_fare: fare.total, payment_method: input.paymentMethod,
         loading_help: input.loadingHelp, when_type: input.when,
+        // Only sent when scheduling so book-now works before migration 0007.
+        ...(input.when === "scheduled" && input.scheduledAt ? { scheduled_at: input.scheduledAt } : {}),
         status: "requested",
         pickup_otp: String(Math.floor(1000 + Math.random() * 9000)),
       }).select().single();
@@ -302,15 +307,16 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       // Oldest unassigned request RLS lets this driver see (see SQL policy).
       const { data, error } = await client.from("bookings").select("*")
         .eq("status", "requested").is("driver_id", null)
-        .order("created_at", { ascending: true }).limit(1).maybeSingle();
+        .order("created_at", { ascending: true }).limit(20);
       throwIf(error);
-      return data ? bookingRowToBooking(data as Row) : null;
+      const visible = ((data ?? []) as Row[]).find(r => isRequestVisibleNow(r.scheduled_at));
+      return visible ? bookingRowToBooking(visible) : null;
     },
     subscribeIncomingRequests(onRequest) {
       const channel = client.channel("incoming-requests")
         .on("postgres_changes",
           { event: "INSERT", schema: "public", table: "bookings", filter: "status=eq.requested" },
-          payload => onRequest(bookingRowToBooking(payload.new as Row)))
+          payload => { const b = bookingRowToBooking(payload.new as Row); if (isRequestVisibleNow(b.scheduledAt)) onRequest(b); })
         .subscribe();
       return () => { void client.removeChannel(channel); };
     },

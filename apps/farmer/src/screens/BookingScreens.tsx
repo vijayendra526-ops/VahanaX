@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, travelMins, weightLabel,
+import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, travelMins, weightLabel, SCHEDULE_HOURS, defaultScheduledAt, formatScheduledAt, scheduleDays, slotLabel,
   type Booking, type GoodsType, type SeafoodSubtype, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
@@ -11,6 +11,7 @@ import { api } from "../services/mockApi";
 const GOODS_ICON: Record<GoodsType, IconName> = {
   paddy: "wheat", maize: "leaf", banana: "banana", coconut: "circle", chilli: "flame",
   vegetables: "carrot", cotton: "cloud", turmeric: "sun", seafood: "fish", other: "package",
+  household: "home", shop_goods: "tag", construction: "truck", furniture: "box",
 };
 export const goodsIcon = (g: GoodsType) => GOODS_ICON[g];
 
@@ -394,10 +395,40 @@ export function LoadScreen({ draft, setDraft, go, back }: any) {
         </Card>
         <Label>{tr("whenNeeded")}</Label>
         <View style={styles.chips}>
-          <Chip label={tr("now")} sub={tr("nowSub")} selected={draft.when === "now"} onPress={() => setDraft({ ...draft, when: "now" as WhenType })} />
-          <Chip label={tr("todayEvening")} sub={tr("todayEveningSub")} selected={draft.when === "today"} onPress={() => setDraft({ ...draft, when: "today" as WhenType })} />
-          <Chip label={tr("tomorrowMorning")} sub={tr("tomorrowMorningSub")} selected={draft.when === "tomorrow"} onPress={() => setDraft({ ...draft, when: "tomorrow" as WhenType })} />
+          <Chip label={tr("bookNow")} sub={tr("bookNowSub")} selected={draft.when === "now"}
+            onPress={() => setDraft({ ...draft, when: "now" as WhenType })} />
+          <Chip label={tr("scheduleLater")} sub={tr("scheduleLaterSub")} selected={draft.when === "scheduled"}
+            onPress={() => setDraft({ ...draft, when: "scheduled" as WhenType, scheduledAt: draft.scheduledAt ?? defaultScheduledAt() })} />
         </View>
+        {draft.when === "scheduled" ? (() => {
+          const sel = draft.scheduledAt ? new Date(draft.scheduledAt) : new Date(defaultScheduledAt());
+          const setSlot = (day: Date, hour: number) => {
+            const d = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, 0, 0, 0);
+            setDraft({ ...draft, when: "scheduled" as WhenType, scheduledAt: d.toISOString() });
+          };
+          const days = scheduleDays();
+          return (
+            <>
+              <Label>{tr("pickDate")}</Label>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
+                {days.map((day, i) => (
+                  <Chip key={day.toISOString()}
+                    label={i === 0 ? tr("todayWord") : i === 1 ? tr("tomorrowWord")
+                      : day.toLocaleDateString(lang === "te" ? "te-IN" : "en-IN", { weekday: "short", day: "numeric", month: "short" })}
+                    selected={sel.toDateString() === day.toDateString()}
+                    onPress={() => setSlot(day, sel.getHours())} />
+                ))}
+              </ScrollView>
+              <Label>{tr("pickTime")}</Label>
+              <View style={styles.chips}>
+                {SCHEDULE_HOURS.map(h => (
+                  <Chip key={h} label={slotLabel(h)} selected={sel.getHours() === h}
+                    onPress={() => setSlot(sel, h)} />
+                ))}
+              </View>
+            </>
+          );
+        })() : null}
         <Label>{tr("extraHelp")}</Label>
         <View style={styles.toggleRow}>
           <View style={{ flex: 1 }}>
@@ -518,7 +549,9 @@ export function ReviewScreen({ draft, setDraft, go, back, onBook }: any) {
   const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
   const vehicle = VEHICLES.find(v => v.type === draft.vehicleType)!;
   const rate = DEFAULT_RATE_CONFIG.vehicles[draft.vehicleType as VehicleType];
-  const whenLabel = draft.when === "now" ? tr("whenNowLabel") : draft.when === "today" ? tr("whenTodayLabel") : tr("whenTomorrowLabel");
+  const whenLabel = draft.when === "scheduled" && draft.scheduledAt
+    ? `${tr("scheduledFor")} · ${formatScheduledAt(draft.scheduledAt, lang)}`
+    : draft.when === "now" ? tr("whenNowLabel") : draft.when === "today" ? tr("whenTodayLabel") : tr("whenTomorrowLabel");
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <AppHead title={tr("reviewBooking")} onBack={back} step={3} steps={4} />

@@ -1,11 +1,11 @@
 export type Language = "en" | "te";
 export type ServiceType = "within_district" | "outstation";
 /** Crop / load types exactly as in the approved prototype. */
-export type GoodsType = "paddy"|"maize"|"banana"|"coconut"|"chilli"|"vegetables"|"cotton"|"turmeric"|"seafood"|"other";
+export type GoodsType = "paddy"|"maize"|"banana"|"coconut"|"chilli"|"vegetables"|"cotton"|"turmeric"|"seafood"|"household"|"shop_goods"|"construction"|"furniture"|"other";
 export type SeafoodSubtype = "fish"|"prawns"|"crab"|"mixed";
 export type VehicleType = "tractor_trolley"|"goods_auto"|"mini_truck"|"pickup"|"medium_truck"|"large_truck";
 export type BookingStatus = "requested"|"accepted"|"arriving_pickup"|"loading"|"on_the_way"|"delivered"|"cancelled";
-export type WhenType = "now"|"today"|"tomorrow";
+export type WhenType = "now"|"today"|"tomorrow"|"scheduled";
 export interface Place {
   id: string; name: string; noteEn: string; noteTe: string;
   /** Hidden map coordinates from the prototype; distance = rounded euclidean, min 3 km. */
@@ -23,7 +23,7 @@ export interface Booking {
   id: string; farmerId: string; driverId?: string; serviceType: ServiceType;
   pickup: Place; drop: Place; goodsType: GoodsType; goodsDetail?: SeafoodSubtype; weightKg: number;
   vehicleType: VehicleType; fare: FareBreakdown; status: BookingStatus;
-  paymentMethod: "cash"|"upi"; loadingHelp: boolean; when: WhenType; createdAt: string; pickupOtp?: string;
+  paymentMethod: "cash"|"upi"; loadingHelp: boolean; when: WhenType; createdAt: string; pickupOtp?: string; scheduledAt?: string;
 }
 export interface DriverProfile { id: string; name: string; phone: string; vehicleType: VehicleType; vehicleNumber: string; rating: number; isOnline: boolean; }
 

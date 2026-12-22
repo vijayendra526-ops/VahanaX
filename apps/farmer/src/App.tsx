@@ -61,6 +61,7 @@ function FarmerApp() {
         serviceType: draft.serviceType, pickup: draft.pickup, drop: draft.drop,
         goodsType: draft.goodsType, goodsDetail: draft.goodsType === "seafood" ? draft.goodsDetail : undefined, weightKg: draft.weightKg, vehicleType: draft.vehicleType,
         loadingHelp: draft.loadingHelp, paymentMethod: draft.paymentMethod, when: draft.when,
+        scheduledAt: draft.when === "scheduled" ? draft.scheduledAt : undefined,
       });
       setBooking(created);
       go("finding");

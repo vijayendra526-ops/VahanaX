@@ -1,0 +1,45 @@
+import type { Language } from "./types";
+
+/** "Wed, 24 Dec · 9:00 AM" (Telugu locale in te mode). */
+export function formatScheduledAt(iso: string, lang: Language): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const loc = lang === "te" ? "te-IN" : "en-IN";
+  const date = d.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
+  const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+  return `${date} · ${time}`;
+}
+
+/** Next 7 days (today first) at local midnight. */
+export function scheduleDays(): Date[] {
+  const out: Date[] = [];
+  const now = new Date();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    out.push(d);
+  }
+  return out;
+}
+
+/** Hourly pickup slots, 6 AM to 9 PM. */
+export const SCHEDULE_HOURS = [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21];
+
+export function slotLabel(hour: number): string {
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h12}:00 ${hour < 12 ? "AM" : "PM"}`;
+}
+
+/** Default schedule: tomorrow 9 AM. */
+export function defaultScheduledAt(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(9, 0, 0, 0);
+  return d.toISOString();
+}
+
+/** Driver visibility: book-now always; scheduled only within next 2 hours. */
+export function isRequestVisibleNow(scheduledAt?: string | null, now = Date.now()): boolean {
+  if (!scheduledAt) return true;
+  const t = new Date(scheduledAt).getTime();
+  return Number.isNaN(t) || t <= now + 2 * 60 * 60 * 1000;
+}
