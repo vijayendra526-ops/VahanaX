@@ -154,7 +154,7 @@ function MandiSection({ real }: { real: boolean }) {
     let live = true;
     // Literal env access required for Expo inlining.
     fetchKrishnaMandiRates(process.env.EXPO_PUBLIC_DATA_GOV_API_KEY)
-      .then(r => { if (live) { setRates(r.status === "ok" ? r.rates : []); setStatus(r.status); } })
+      .then(r => { if (live) { setRates(r.status === "ok" ? r.rates : []); setStatus(r.status === "empty" ? `empty:${(r as any).count ?? "?"}` : r.status); } })
       .catch(() => { if (live) setRates([]); });
     return () => { live = false; };
   }, [real]);

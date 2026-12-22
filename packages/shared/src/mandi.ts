@@ -38,7 +38,7 @@ for (const c of MANDI_COMMODITIES) for (const a of c.agmarknet) WANTED.set(a.toL
 export type MandiResult =
   | { status: "ok"; rates: MandiRate[] }
   | { status: "no-key" }
-  | { status: "empty" }
+  | { status: "empty"; count?: number }
   | { status: "error" };
 
 /**
@@ -85,7 +85,7 @@ export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResu
     const known = MANDI_COMMODITIES.map(c => byGoods.get(c.goods)).filter(Boolean) as MandiRate[];
     const rest = [...byGoods.values()].filter(r => !known.includes(r)).slice(0, 8);
     const out = [...known, ...rest];
-    return out.length ? { status: "ok", rates: out } : { status: "empty" };
+    return out.length ? { status: "ok", rates: out } : { status: "empty", count: records.length };
   } catch {
     return { status: "error" };
   }
