@@ -48,20 +48,18 @@ export type MandiResult =
  */
 export async function fetchKrishnaMandiRates(apiKey?: string): Promise<MandiResult> {
   if (!apiKey) return { status: "no-key" };
-  const params = new URLSearchParams({
-    "api-key": apiKey,
-    format: "json",
-    limit: "1000",
-    "filters[district]": "Krishna",
-  });
-  try {
+  const load = async (filter: Record<string, string>) => {
+    const params = new URLSearchParams({ "api-key": apiKey, format: "json", limit: "1000", ...filter });
     const res = await fetch(`https://api.data.gov.in/resource/${MANDI_RESOURCE_ID}?${params}`);
-    if (!res.ok) return { status: "error" };
+    if (!res.ok) throw new Error("http");
     const json: any = await res.json();
-    const records: any[] = Array.isArray(json?.records) ? json.records : [];
+    return Array.isArray(json?.records) ? json.records : [];
+  };
+  try {
+    let records: any[] = await load({ "filters[district]": "Krishna" });
+    if (!records.length) records = await load({ "filters[state]": "Andhra Pradesh" });
     const rates: MandiRate[] = [];
     for (const r of records) {
-      if (!String(r.district ?? "").toLowerCase().includes("krishna")) continue;
       const goods = WANTED.get(String(r.commodity ?? "").toLowerCase()) || String(r.commodity ?? "").trim();
       const modal = Number(r.modal_price);
       if (!goods || !Number.isFinite(modal) || modal <= 0) continue;
