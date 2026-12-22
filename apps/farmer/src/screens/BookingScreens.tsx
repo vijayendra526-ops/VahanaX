@@ -148,12 +148,13 @@ function MandiSection({ real }: { real: boolean }) {
   const tr = useT(); const f = useF();
   const [rates, setRates] = useState<MandiRate[] | null>(real ? null : SAMPLE_MANDI_RATES);
   const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState("");
   useEffect(() => {
     if (!real) return;
     let live = true;
     // Literal env access required for Expo inlining.
     fetchKrishnaMandiRates(process.env.EXPO_PUBLIC_DATA_GOV_API_KEY)
-      .then(r => { if (live) setRates(r.status === "ok" ? r.rates : []); })
+      .then(r => { if (live) { setRates(r.status === "ok" ? r.rates : []); setStatus(r.status); } })
       .catch(() => { if (live) setRates([]); });
     return () => { live = false; };
   }, [real]);
@@ -181,7 +182,7 @@ function MandiSection({ real }: { real: boolean }) {
           <Icon name="wheat" size={24} color={colors.greenDark} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.mandiEmptyTitle, f(800)]}>{tr("mandiEmpty")}</Text>
-            <Text style={[styles.mandiEmptySub, f(600)]}>{tr("mandiEmptySub")}</Text>
+            <Text style={[styles.mandiEmptySub, f(600)]}>{tr("mandiEmptySub")}{status ? ` (${status})` : ""}</Text>
           </View>
         </View>
       )}
