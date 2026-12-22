@@ -20,6 +20,14 @@
     "platforms": [
       "ios",
       "android"
+    ],
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "VahanaX Driver needs photo access so you can upload your RC, driving licence and insurance documents for review."
+        }
+      ]
     ]
   }
 }

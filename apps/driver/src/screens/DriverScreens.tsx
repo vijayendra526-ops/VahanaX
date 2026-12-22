@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Location from "expo-location";
-import { VEHICLES, colors, formatRupees, formatScheduledAt, weightLabel, type Booking, type PartyProfile, type Place, type StringKey, type VehicleType } from "@vahanax/shared";
+import * as ImagePicker from "expo-image-picker";
+import { VEHICLES, colors, formatRupees, formatScheduledAt, weightLabel, type Booking, type DocumentStatus, type DriverDocumentState, type DriverDocumentType, type PartyProfile, type Place, type StringKey, type VehicleType } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, Chip, GhostButton, GradientFill, Icon, Label, Logo, MenuList, MockMap, Plate, PrimaryButton, RouteSummary, Stars, Toggle, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { TRIP_OTP, api } from "../services/mockApi";
 
@@ -30,6 +31,101 @@ const useProfile = () => {
 const DEMO_DRIVER_SHARE = 0.9;
 export const driverEarnings = (tripFare: number) => Math.round(tripFare * DEMO_DRIVER_SHARE);
 
+
+// ---------------- Documents (RC / licence / insurance) ----------------
+const DOC_TYPES: { id: DriverDocumentType; title: StringKey; sub: StringKey }[] = [
+  { id: "rc", title: "docRc", sub: "docRcSub" },
+  { id: "licence", title: "docLicense", sub: "docLicenseSub" },
+  { id: "insurance", title: "docInsurance", sub: "docInsuranceSub" },
+];
+const DOC_STATUS_KEY: Record<DocumentStatus, StringKey> = {
+  not_uploaded: "docStatusNotUploaded",
+  pending: "docStatusPending",
+  approved: "docStatusApproved",
+  rejected: "docStatusRejected",
+};
+
+/** Real-mode document state; null = still loading or migration 0008 pending. */
+const useDriverDocuments = () => {
+  const [docs, setDocs] = useState<DriverDocumentState | null>(null);
+  useEffect(() => {
+    if (!REAL) return;
+    let live = true;
+    api.driverDocuments().then(v => { if (live) setDocs(v); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  return [docs, setDocs] as const;
+};
+
+/**
+ * Upload rows + review status. Real mode only (mock keeps the approved
+ * demo toggles in Registration). Until status is approved the driver
+ * cannot go online — enforced in App.setOnline and in the database.
+ */
+export function DocumentsSection({ docs, onChange }: {
+  docs: DriverDocumentState | null;
+  onChange: (d: DriverDocumentState) => void;
+}) {
+  const tr = useT(); const f = useF(); const toast = useToast();
+  const [uploading, setUploading] = useState<DriverDocumentType | null>(null);
+  const pick = async (type: DriverDocumentType) => {
+    if (uploading) return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) { toast(tr("docPhotoPermission")); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"], quality: 0.7, allowsEditing: false,
+      });
+      const asset = result.canceled ? null : result.assets[0];
+      if (!asset) return;
+      setUploading(type);
+      const next = await api.uploadDriverDocument(type, { uri: asset.uri, mimeType: asset.mimeType });
+      onChange(next);
+      toast(tr("docUploadedToast"));
+    } catch {
+      toast(tr("docUploadFailed"));
+    } finally {
+      setUploading(null);
+    }
+  };
+  const approved = docs?.status === "approved";
+  return (
+    <View>
+      <View style={[styles.docGate, approved && styles.docGateApproved]}>
+        <Icon name={approved ? "check" : "shield"} size={24} color={approved ? colors.greenDark : colors.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.docGateTitle, f(800)]}>{tr(approved ? "docApprovedTitle" : "docGateTitle")}</Text>
+          <Text style={[styles.docGateBody, f(600)]}>{tr(approved ? "docApprovedBody" : "docGateBody")}</Text>
+        </View>
+      </View>
+      {DOC_TYPES.map(d => {
+        const state = docs?.documents[d.id];
+        const status: DocumentStatus = state?.status ?? "not_uploaded";
+        const done = status === "approved";
+        const busy = uploading === d.id;
+        return (
+          <Pressable key={d.id} disabled={busy} onPress={() => void pick(d.id)}
+            style={[styles.docRow, done && styles.docRowDone]}>
+            <Icon name={done ? "check" : status === "pending" ? "clock" : "upload"}
+              size={22} color={done ? colors.green : colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.docTitle, f(800)]}>{tr(d.title)}</Text>
+              <Text style={[styles.docSub, f(600)]}>{tr(d.sub)}</Text>
+              <Text style={[styles.docStatus, f(700), done && { color: colors.greenDark },
+                status === "rejected" && { color: colors.red }]}>
+                {tr(DOC_STATUS_KEY[status])}
+              </Text>
+            </View>
+            <Text style={[styles.docAction, f(800)]}>
+              {busy ? tr("docUploading") : state?.path ? tr("docChange") : tr("upload")}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 // ---------------- Registration ----------------
 export function RegistrationScreen({ onDone }: { onDone: () => void }) {
   const tr = useT(); const f = useF(); const toast = useToast();
@@ -37,6 +133,7 @@ export function RegistrationScreen({ onDone }: { onDone: () => void }) {
   const [vehicleType, setVehicleType] = useState<VehicleType>("mini_truck");
   const [vehicleNumber, setVehicleNumber] = useState(REAL ? "" : "AP 39 TX 4821");
   const [docs, setDocs] = useState<Record<string, boolean>>({});
+  const [realDocs, setRealDocs] = useDriverDocuments();
   const [busy, setBusy] = useState(false);
   // Prefill anything already saved (returning driver finishing registration).
   useEffect(() => {
@@ -88,18 +185,20 @@ export function RegistrationScreen({ onDone }: { onDone: () => void }) {
         <Label>{tr("vehicleNumber")}</Label>
         <TextInput style={[styles.input, f(700)]} value={vehicleNumber} onChangeText={setVehicleNumber} autoCapitalize="characters" />
         <Label>{tr("uploadDocs")}</Label>
-        {docRows.map(d => {
+        {REAL ? (
+          <DocumentsSection docs={realDocs} onChange={setRealDocs} />
+        ) : docRows.map(d => {
           const done = !!docs[d.id];
           return (
-            <Pressable key={d.id} onPress={() => REAL ? toast(tr("documentsRealToast")) : setDocs({ ...docs, [d.id]: !done })}
+            <Pressable key={d.id} onPress={() => setDocs({ ...docs, [d.id]: !done })}
               style={[styles.docRow, done && styles.docRowDone]}>
-              <Icon name={REAL ? "clock" : done ? "check" : "upload"} size={22} color={done ? colors.green : colors.primary} />
+              <Icon name={done ? "check" : "upload"} size={22} color={done ? colors.green : colors.primary} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.docTitle, f(800)]}>{d.title}</Text>
                 <Text style={[styles.docSub, f(600)]}>{d.sub}</Text>
               </View>
               <Text style={[styles.docAction, f(800), done && { color: colors.greenDark }]}>
-                {REAL ? tr("docPending") : done ? tr("uploaded") : tr("upload")}
+                {done ? tr("uploaded") : tr("upload")}
               </Text>
             </Pressable>
           );
@@ -117,6 +216,7 @@ export function RegistrationScreen({ onDone }: { onDone: () => void }) {
 export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: boolean; setOnline: (v: boolean) => Promise<boolean>; onNewRequest: () => void }) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const profile = useProfile();
+  const [docs, setDocs] = useDriverDocuments();
   const [earn, setEarn] = useState<{ today: number; tripsToday: number } | null>(null);
   useEffect(() => { if (REAL) api.earnings().then(setEarn).catch(() => setEarn({ today: 0, tripsToday: 0 })); }, []);
   // Real map centred on the driver (no fake route/pins in real mode).
@@ -174,6 +274,11 @@ export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: 
             </View>
             <Toggle big value={online} onChange={toggle} />
           </View>
+          {REAL && docs && docs.status !== "approved" ? (
+            <View style={{ marginTop: 16 }}>
+              <DocumentsSection docs={docs} onChange={setDocs} />
+            </View>
+          ) : null}
           <View style={styles.statGrid}>
             <Stat value={REAL ? formatRupees(earn?.today ?? 0) : "₹2,840"} label={tr(REAL ? "todayTripFares" : "todayEarnings")} />
             <Stat value={REAL ? String(earn?.tripsToday ?? 0) : "6"} label={tr("tripsToday")} />
@@ -613,6 +718,7 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang, setLang } = useLang();
   const soon = (title: string) => () => toast(tr("comingSoon", { item: title }));
   const profile = useProfile();
+  const [docs, setDocs] = useDriverDocuments();
   const [realTrips, setRealTrips] = useState<Booking[]>([]);
   const [vehicleLabel, setVehicleLabel] = useState<string | null>(null);
   useEffect(() => {
@@ -656,8 +762,12 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
           { icon: "globe", title: tr("language"), sub: lang === "te" ? tr("telugu") : tr("english"), onPress: () => setLang(lang === "te" ? "en" : "te") },
           { icon: "truck", title: tr("vehicleDetails"), sub: REAL ? (vehicleLabel || tr("driverPartner")) : `${tr("vehicle_mini_truck")} · AP 39 TX 4821`,
             onPress: REAL ? () => toast(vehicleLabel || tr("vehicleDetailsRealToast")) : soon(tr("vehicleDetails")) },
-          { icon: "doc", title: tr("documents"), sub: tr(REAL ? "documentsRealSub" : "documentsSub"),
-            onPress: REAL ? () => toast(tr("documentsRealToast")) : soon(tr("documents")) },
+          { icon: "doc", title: tr("documents"),
+            sub: tr(!REAL ? "documentsSub"
+              : docs?.status === "approved" ? "documentsApprovedSub"
+              : docs?.status === "pending" ? "documentsPendingSub"
+              : "documentsMissingSub"),
+            onPress: REAL ? () => toast(tr(docs?.status === "approved" ? "docApprovedBody" : "documentsRealToast")) : soon(tr("documents")) },
           { icon: "wallet", title: tr("walletBank"), sub: REAL ? tr("walletBankRealSub") : tr("walletBankSub"),
             onPress: REAL ? () => toast(tr("collectPaymentNote")) : soon(tr("walletBank")) },
           { icon: "help", title: tr("driverSupport"), sub: tr("driverSupportSub"),
@@ -665,6 +775,12 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
           { icon: "shield", title: tr("safety"), sub: tr("safetyDriverSub"),
             onPress: REAL ? () => toast(tr("safetyToastReal")) : soon(tr("safety")) },
         ]} />
+        {REAL ? (
+          <>
+            <Text style={[styles.sectionLabel, f(800)]}>{tr("uploadDocs")}</Text>
+            <DocumentsSection docs={docs} onChange={setDocs} />
+          </>
+        ) : null}
         <View style={{ marginTop: 18 }}><GhostButton label={tr("logout")} onPress={onLogout} /></View>
       </ScrollView>
     </View>
@@ -682,6 +798,11 @@ const styles = StyleSheet.create({
   docTitle: { fontSize: 15, color: colors.ink },
   docSub: { fontSize: 12.5, color: colors.muted2, marginTop: 1 },
   docAction: { fontSize: 13.5, color: colors.primary, flexShrink: 1, textAlign: "right" },
+  docStatus: { fontSize: 12.5, color: colors.muted2, marginTop: 3 },
+  docGate: { flexDirection: "row", alignItems: "flex-start", gap: 12, backgroundColor: colors.tint, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12 },
+  docGateApproved: { backgroundColor: colors.greenTint2, borderColor: colors.greenBorder },
+  docGateTitle: { fontSize: 15, color: colors.ink },
+  docGateBody: { fontSize: 13, lineHeight: 19, color: colors.body2, marginTop: 2 },
   hint: { fontSize: 13, lineHeight: 19, color: colors.muted2, marginTop: 8 },
   homeHead: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 14 },
   hello: { fontSize: 17, color: colors.ink },

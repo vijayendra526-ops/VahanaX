@@ -135,8 +135,10 @@ function DriverApp() {
     try {
       // Await first: RLS only lets online drivers see open requests.
       await api.setOnline(v);
-    } catch {
-      toast(tr("actionFailedToast"));
+    } catch (e) {
+      // Documents not approved yet: clear message, stay offline.
+      toast(e instanceof Error && e.message === "DOCUMENTS_NOT_APPROVED"
+        ? tr("docGateBody") : tr("actionFailedToast"));
       return false;
     }
     setOnlineState(v);

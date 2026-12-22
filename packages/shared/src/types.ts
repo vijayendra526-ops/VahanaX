@@ -27,6 +27,15 @@ export interface Booking {
 }
 export interface DriverProfile { id: string; name: string; phone: string; vehicleType: VehicleType; vehicleNumber: string; rating: number; isOnline: boolean; }
 
+/** Driver verification documents (RC, licence, insurance) + review state. */
+export type DriverDocumentType = "rc" | "licence" | "insurance";
+export type DocumentStatus = "not_uploaded" | "pending" | "approved" | "rejected";
+export interface DriverDocumentState {
+  /** Overall review status; rides need "approved". */
+  status: DocumentStatus;
+  documents: Record<DriverDocumentType, { path: string | null; status: DocumentStatus }>;
+}
+
 /** Live driver GPS position (driver_locations row). */
 export interface DriverLocation {
   driverId: string; latitude: number; longitude: number;

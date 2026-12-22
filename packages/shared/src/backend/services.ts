@@ -4,7 +4,8 @@ import { DEFAULT_RATE_CONFIG, estimateFare } from "../pricing";
 import { placeDistanceKm } from "../catalog";
 import { isRequestVisibleNow } from "../schedule";
 import type {
-  Booking, BookingStatus, DriverLocation, GoodsType, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
+  Booking, BookingStatus, DocumentStatus, DriverDocumentState, DriverDocumentType,
+  DriverLocation, GoodsType, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
 } from "../types";
 import { getBackendConfig, type BackendMode } from "./config";
 import { getSupabaseClient, type SessionStorage } from "./supabaseClient";
@@ -51,6 +52,8 @@ export interface DriverRegistrationInput { name: string; vehicleType: VehicleTyp
 /** Restored driver session state: online flag, registration, active trip. */
 export interface DriverState {
   isOnline: boolean;
+  /** Document review state; null when migration 0008 is not run yet. */
+  documents: DriverDocumentState | null;
   registrationComplete: boolean;
   name: string | null;
   vehicleType: VehicleType | null;
@@ -98,6 +101,10 @@ export interface VahanaXServices {
   driverState(): Promise<DriverState>;
   /** Persist driver name (profiles) + vehicle (vehicles). */
   saveDriverRegistration(input: DriverRegistrationInput): Promise<{ ok: true }>;
+  /** RC/licence/insurance paths + review status (null before migration 0008). */
+  driverDocuments(): Promise<DriverDocumentState | null>;
+  /** Upload one document image; status moves to pending review. */
+  uploadDriverDocument(type: DriverDocumentType, file: { uri: string; mimeType?: string | null }): Promise<DriverDocumentState>;
 }
 
 const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -175,9 +182,19 @@ export function createMockServices(role: AppRole): VahanaXServices {
     async fetchPartyProfile() { return null; },
     async driverState() {
       // Mock: registration not complete, so the approved demo flow shows it.
-      return { isOnline: false, registrationComplete: false, name: null, vehicleType: null, vehicleNumber: null, activeBooking: null };
+      return { isOnline: false, documents: null, registrationComplete: false, name: null, vehicleType: null, vehicleNumber: null, activeBooking: null };
     },
     async saveDriverRegistration() { await delay(200); return { ok: true }; },
+    async driverDocuments() {
+      // Mock demo driver is already verified; no gating in the demo flow.
+      const doc = { path: "demo", status: "approved" as DocumentStatus };
+      return { status: "approved", documents: { rc: doc, licence: doc, insurance: doc } };
+    },
+    async uploadDriverDocument() {
+      await delay(300);
+      const doc = { path: "demo", status: "pending" as DocumentStatus };
+      return { status: "pending", documents: { rc: doc, licence: doc, insurance: doc } };
+    },
   };
 }
 
@@ -234,6 +251,27 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
   };
   const throwIf = (error: { message: string } | null) => {
     if (error) throw new Error(error.message);
+  };
+
+  // Driver documents (migration 0008). Columns may not exist until it is
+  // run live; reads then return null so the app keeps working, and the
+  // online gate only applies once the columns are there.
+  const DOC_COLUMNS =
+    "rc_document_path, licence_document_path, insurance_document_path, " +
+    "rc_document_status, licence_document_status, insurance_document_status, documents_status";
+  const rowToDocuments = (r: Row): DriverDocumentState => ({
+    status: (r.documents_status as DocumentStatus) ?? "not_uploaded",
+    documents: {
+      rc: { path: r.rc_document_path ?? null, status: (r.rc_document_status as DocumentStatus) ?? "not_uploaded" },
+      licence: { path: r.licence_document_path ?? null, status: (r.licence_document_status as DocumentStatus) ?? "not_uploaded" },
+      insurance: { path: r.insurance_document_path ?? null, status: (r.insurance_document_status as DocumentStatus) ?? "not_uploaded" },
+    },
+  });
+  const fetchDocuments = async (driverId: string): Promise<DriverDocumentState | null> => {
+    const { data, error } = await client.from("drivers")
+      .select(DOC_COLUMNS).eq("id", driverId).maybeSingle();
+    if (error || !data) return null; // migration 0008 not run yet
+    return rowToDocuments(data as Row);
   };
 
   const services: VahanaXServices = {
@@ -335,6 +373,14 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
     },
     async setOnline(isOnline) {
       const driverId = await requireUserId();
+      if (isOnline) {
+        // Review gating: no rides until documents are approved. The DB
+        // trigger + is_online_driver() enforce the same server-side.
+        const docs = await fetchDocuments(driverId);
+        if (docs && docs.status !== "approved") {
+          throw new Error("DOCUMENTS_NOT_APPROVED");
+        }
+      }
       const { error } = await client.from("drivers")
         .upsert({ id: driverId, is_online: isOnline }, { onConflict: "id" });
       throwIf(error);
@@ -457,7 +503,7 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
     },
     async driverState() {
       const driverId = await requireUserId();
-      const [profile, driver, vehicle, active] = await Promise.all([
+      const [profile, driver, vehicle, active, documents] = await Promise.all([
         client.from("profiles").select("full_name").eq("id", driverId).maybeSingle(),
         client.from("drivers").select("is_online").eq("id", driverId).maybeSingle(),
         client.from("vehicles").select("type, registration_number")
@@ -465,11 +511,13 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         client.from("bookings").select("*").eq("driver_id", driverId)
           .in("status", ["accepted", "arriving_pickup", "loading", "on_the_way"])
           .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        fetchDocuments(driverId),
       ]);
       const name = profile.data?.full_name ?? null;
       const vehicleNumber = vehicle.data?.registration_number ?? null;
       return {
-        isOnline: Boolean(driver.data?.is_online),
+        isOnline: Boolean(driver.data?.is_online) && (!documents || documents.status === "approved"),
+        documents,
         registrationComplete: Boolean(name?.trim() && vehicleNumber?.trim()),
         name,
         vehicleType: (vehicle.data?.type as VehicleType) ?? null,
@@ -501,6 +549,38 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         : await client.from("vehicles").insert(row);
       throwIf(vehicleError);
       return { ok: true };
+    },
+    async driverDocuments() {
+      const driverId = await requireUserId();
+      return fetchDocuments(driverId);
+    },
+    async uploadDriverDocument(type, file) {
+      const driverId = await requireUserId();
+      const ext = (file.mimeType?.split("/")[1] || "jpg").replace("jpeg", "jpg");
+      const path = `${driverId}/${type}-${Date.now()}.${ext}`;
+      // React Native fetch reads the picked file URI into bytes.
+      const bytes = await (await fetch(file.uri)).arrayBuffer();
+      const { error: uploadError } = await client.storage
+        .from("driver-documents")
+        .upload(path, bytes, { contentType: file.mimeType || "image/jpeg", upsert: false });
+      throwIf(uploadError);
+      const before = await fetchDocuments(driverId);
+      const allUploaded = (["rc", "licence", "insurance"] as DriverDocumentType[])
+        .every(t => t === type || before?.documents[t].path);
+      const { data, error } = await client.from("drivers").update({
+        [`${type}_document_path`]: path,
+        [`${type}_document_status`]: "pending",
+        // Overall: pending review once all three are in; re-upload after
+        // approval/rejection also goes back to pending.
+        documents_status: allUploaded ? "pending" : (before?.status === "approved" ? "pending" : before?.status ?? "not_uploaded"),
+        is_online: false,
+      }).eq("id", driverId).select(DOC_COLUMNS).single();
+      if (error) {
+        // Do not leave an orphaned file the profile does not point at.
+        await client.storage.from("driver-documents").remove([path]).catch(() => undefined);
+        throw new Error(error.message);
+      }
+      return rowToDocuments(data as Row);
     },
   };
   return services;
