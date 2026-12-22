@@ -110,7 +110,7 @@ export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: 
             <Stat value={REAL ? "—" : "4.8 ★"} label={tr("statRating")} />
           </View>
           {online ? (
-            <PrimaryButton label={tr("newRequestCta")} onPress={onNewRequest} />
+            <PrimaryButton label={tr(REAL ? "checkRequests" : "newRequestCta")} onPress={onNewRequest} />
           ) : (
             <Text style={[styles.offlineHint, f(600)]}>{tr("offlineHint")}</Text>
           )}
