@@ -285,6 +285,63 @@ export function OtpScreen({ phone, onVerified, onBack }: { phone: string; onVeri
   );
 }
 
+// ---------- Profile setup (first login, name missing) / edit ----------
+export function ProfileSetupScreen({ phone, initialName, onDone, onBack }:
+  { phone?: string; initialName?: string; onDone: () => void; onBack?: () => void }) {
+  const tr = useT(); const f = useF(); const toast = useToast();
+  const [name, setName] = useState(initialName ?? "");
+  const [phoneText, setPhoneText] = useState((phone ?? "").replace(/^\+91/, ""));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (initialName) return;
+    mockApi.profile().then(p => {
+      if (p.name) setName(p.name);
+      if (p.phone) setPhoneText(p.phone.replace(/^\+91/, ""));
+    }).catch(() => undefined);
+  }, [initialName]);
+  const save = async () => {
+    if (busy) return;
+    if (!name.trim()) { setError(tr("nameRequired")); return; }
+    const digits = phoneText.replace(/\D/g, "");
+    if (digits && !/^[6-9]\d{9}$/.test(digits)) { setError(tr("invalidPhone")); return; }
+    setBusy(true); setError("");
+    try {
+      await mockApi.saveProfile({ name: name.trim(), phone: digits || undefined });
+      toast(tr("profileSavedToast"));
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tr("actionFailedToast"));
+    } finally { setBusy(false); }
+  };
+  return (
+    <AuthShell bg="#fff">
+      {() => (
+        <View style={styles.otpPage}>
+          {onBack ? <Text style={[styles.changeLink, f(800), { marginBottom: 14 }]} onPress={onBack}>‹ {tr("profile")}</Text> : null}
+          <Text style={[styles.otpTitle, f(800)]}>{tr("profileSetupTitle")}</Text>
+          <Text style={[styles.loginSub, f(600)]}>{tr("profileSetupSub")}</Text>
+          <Text style={[styles.fieldLabel, f(800)]}>{tr("yourName")}</Text>
+          <TextInput style={[styles.fieldInput, f(700)]} value={name} onChangeText={setName}
+            placeholder={tr("yourName")} placeholderTextColor={colors.placeholder}
+            autoCapitalize="words" returnKeyType="next" />
+          <Text style={[styles.fieldLabel, f(800)]}>{tr("phoneNumber")}</Text>
+          <View style={styles.phoneRow}>
+            <View style={styles.cc}><IndiaFlag /><Text style={[styles.ccText, f(800)]}>+91</Text></View>
+            <TextInput style={[styles.phoneInput, f(700)]} keyboardType="phone-pad" maxLength={11} value={phoneText}
+              returnKeyType="done" onSubmitEditing={save}
+              onChangeText={v => { const d = v.replace(/\D/g, "").slice(0, 10); setPhoneText(d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d); }}
+              placeholder={tr("phonePlaceholder")} placeholderTextColor={colors.placeholder} />
+          </View>
+          {error ? <Text style={[styles.error, f(600)]}>{error}</Text> : null}
+          <View style={{ flex: 1, minHeight: 26 }} />
+          <PrimaryButton label={tr("saveAndContinue")} onPress={save} disabled={busy} />
+        </View>
+      )}
+    </AuthShell>
+  );
+}
+
 const styles = StyleSheet.create({
   splash: { flex: 1, backgroundColor: colors.deepNavy, alignItems: "center", paddingHorizontal: 28, paddingTop: 36, paddingBottom: 30 },
   splashStage: { width: 280, height: 280, marginTop: 64, alignItems: "center", justifyContent: "center" },
@@ -325,4 +382,6 @@ const styles = StyleSheet.create({
   resendRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
   resend: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 22, paddingVertical: 13, backgroundColor: "#fff" },
   resendText: { fontSize: 15 },
+  fieldLabel: { fontSize: 13, color: colors.muted, marginTop: 16, marginBottom: 8 },
+  fieldInput: { backgroundColor: colors.inputFill, borderRadius: 14, paddingHorizontal: 16, minHeight: 56, fontSize: 17, color: colors.ink },
 });

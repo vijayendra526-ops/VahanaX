@@ -8,7 +8,7 @@ import { NotoSansTelugu_500Medium, NotoSansTelugu_600SemiBold, NotoSansTelugu_70
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DEMO_PLACES, colors, formatScheduledAt, isInKrishnaDistrict, type Booking, type Language } from "@vahanax/shared";
 import { BottomNav, LangContext, ToastProvider, useLang, useT, useToast } from "./components/ui";
-import { LoginScreen, OtpScreen, SplashScreen } from "./screens/AuthScreens";
+import { LoginScreen, OtpScreen, ProfileSetupScreen, SplashScreen } from "./screens/AuthScreens";
 import { HomeScreen, LoadScreen, ReviewScreen, RouteScreen, VehicleScreen } from "./screens/BookingScreens";
 import { AccountScreen, AssignedScreen, BookingsScreen, CompleteScreen, FindingScreen, PaymentsScreen, TrackingScreen, WalletScreen } from "./screens/TripScreens";
 import { api, mockApi } from "./services/mockApi";
@@ -140,7 +140,7 @@ function FarmerApp() {
   };
   const bg = screen === "splash" ? colors.deepNavy
     : screen === "login" ? colors.loginBg
-    : screen === "otp" || screen === "finding" ? "#fff"
+    : screen === "otp" || screen === "profileSetup" || screen === "editProfile" || screen === "finding" ? "#fff"
     : screen === "home" || screen === "vehicle" ? colors.homeBg
     : screen === "route" || screen === "load" || screen === "review" ? colors.background
     : colors.scrollBg;
@@ -149,10 +149,30 @@ function FarmerApp() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={["top", "left", "right"]}>
       <StatusBar style={screen === "splash" ? "light" : "dark"} />
-      {screen === "splash" && <SplashScreen onDone={async () => go(await api.hasSession().catch(() => false) ? "home" : "login")} />}
+      {screen === "splash" && <SplashScreen onDone={async () => {
+        if (!await api.hasSession().catch(() => false)) { go("login"); return; }
+        // Real mode: first login with no name -> ask details before home.
+        if (api.mode === "supabase") {
+          const p = await api.profile().catch(() => null);
+          if (p && !p.name?.trim()) { go("profileSetup"); return; }
+        }
+        go("home");
+      }} />}
       {screen === "login" && <LoginScreen onOtpSent={p => { setPhone(p); go("otp"); }} />}
       {screen === "otp" && <OtpScreen phone={phone} onBack={() => go("login")}
-        onVerified={() => { toast(tr("welcomeToast")); go("home"); }} />}
+        onVerified={async () => {
+          toast(tr("welcomeToast"));
+          if (api.mode === "supabase") {
+            const p = await api.profile().catch(() => null);
+            if (p && !p.name?.trim()) { go("profileSetup"); return; }
+          } else {
+            const p = await api.profile().catch(() => null);
+            if (!p?.name?.trim()) { go("profileSetup"); return; }
+          }
+          go("home");
+        }} />}
+      {screen === "profileSetup" && <ProfileSetupScreen phone={phone} onDone={() => go("home")} />}
+      {screen === "editProfile" && <ProfileSetupScreen phone={phone} onBack={() => go("account")} onDone={() => go("account")} />}
       {screen === "home" && <HomeScreen draft={draft} setDraft={setDraft} go={go} />}
       {screen === "route" && <RouteScreen draft={draft} setDraft={setDraft} go={go} back={() => go("home")} />}
       {screen === "load" && <LoadScreen draft={draft} setDraft={setDraft} go={go} back={() => go("route")} />}

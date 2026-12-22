@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import MapView, { UrlTile, type Region } from "react-native-maps";
 import * as Location from "expo-location";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, Path } from "react-native-svg";
 import { colors, isInKrishnaDistrict, type Place } from "@vahanax/shared";
 import { Icon, PrimaryButton, useF, useT, useToast } from "./ui";
@@ -35,6 +36,22 @@ export async function placeFromCoords(kind: "pickup" | "drop", latitude: number,
   };
 }
 
+type SearchResult = { name: string; sub: string; lat: number; lon: number };
+const RECENT_KEY = "vahanax-recent-places";
+async function loadRecent(): Promise<SearchResult[]> {
+  try {
+    const raw = await AsyncStorage.getItem(RECENT_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter(r => r && r.name && isFinite(r.lat) && isFinite(r.lon)).slice(0, 8) : [];
+  } catch { return []; }
+}
+async function saveRecent(r: SearchResult): Promise<SearchResult[]> {
+  const prev = await loadRecent();
+  const next = [r, ...prev.filter(x => !(Math.abs(x.lat - r.lat) < 0.0005 && Math.abs(x.lon - r.lon) < 0.0005))].slice(0, 8);
+  await AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next)).catch(() => undefined);
+  return next;
+}
+
 export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
   { visible: boolean; kind: "pickup" | "drop"; initial: Place; onClose: () => void; onConfirm: (p: Place) => void }) {
   const tr = useT(); const f = useF(); const toast = useToast();
@@ -46,7 +63,8 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
   const [query, setQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const searching = searchFocused || query.trim().length > 0;
-  const [results, setResults] = useState<{ name: string; sub: string; lat: number; lon: number }[]>([]);
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [recent, setRecent] = useState<SearchResult[]>([]);
   const searchTimer = useRef<any>(null);
   const onSearch = (q: string) => {
     setQuery(q);
@@ -65,7 +83,8 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
       } catch { setResults([]); }
     }, 500);
   };
-  const goResult = (r: { name: string; sub: string; lat: number; lon: number }) => {
+  const goResult = (r: SearchResult) => {
+    void saveRecent(r).then(setRecent);
     if (kind === "pickup" && !isInKrishnaDistrict(r.lat, r.lon)) { toast(tr("noServiceHere")); return; }
     const reg = { latitude: r.lat, longitude: r.lon, latitudeDelta: 0.01, longitudeDelta: 0.01 };
     setRegion(reg); setLabel(r.name); setSub(r.sub);
@@ -77,6 +96,7 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
 
   useEffect(() => {
     if (visible) {
+      void loadRecent().then(setRecent);
       setRegion({ latitude: initial.latitude, longitude: initial.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 });
       setLabel(initial.name); setSub(initial.noteEn);
     }
@@ -106,6 +126,7 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
     setBusy(true);
     try {
       const place = await placeFromCoords(kind, region.latitude, region.longitude);
+      void saveRecent({ name: place.name, sub: place.noteEn, lat: place.latitude, lon: place.longitude }).then(setRecent);
       onConfirm(place);
     } finally { setBusy(false); }
   };
@@ -173,6 +194,20 @@ export function MapPicker({ visible, kind, initial, onClose, onConfirm }:
             />
           </View>
         </View>
+        {searchFocused && query.trim().length === 0 && recent.length > 0 && (
+          <ScrollView style={styles.results} keyboardShouldPersistTaps="handled">
+            <Text style={[styles.recentHead, f(800)]}>{tr("recentPlaces")}</Text>
+            {recent.map((r, i) => (
+              <Pressable key={`recent-${i}`} style={styles.resultRow} onPress={() => goResult(r)}>
+                <Icon name="clock" size={18} color={colors.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.resultName, f(700)]} numberOfLines={1}>{r.name}</Text>
+                  {r.sub ? <Text style={[styles.resultSub, f(600)]} numberOfLines={1}>{r.sub}</Text> : null}
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
         {results.length > 0 && (
           <ScrollView style={styles.results} keyboardShouldPersistTaps="handled">
             {results.map((r, i) => (
@@ -248,6 +283,7 @@ const styles = StyleSheet.create({
   searchBar: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6, shadowColor: "#101828", shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   searchInput: { flex: 1, fontSize: 15.5, color: colors.ink, paddingVertical: 10, minWidth: 0 },
   results: { position: "absolute", top: 116, left: 16, right: 16, maxHeight: 320, backgroundColor: "#fff", borderRadius: 16, shadowColor: "#101828", shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 6 },
+  recentHead: { fontSize: 12, color: colors.muted, letterSpacing: 0.6, textTransform: "uppercase", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   resultRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: colors.border },
   resultName: { fontSize: 14.5, color: colors.ink },
   resultSub: { fontSize: 12, color: colors.muted, marginTop: 1 },

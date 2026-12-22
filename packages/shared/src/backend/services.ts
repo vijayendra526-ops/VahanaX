@@ -70,6 +70,8 @@ export interface VahanaXServices {
   signOut(): Promise<void>;
   hasSession(): Promise<boolean>;
   profile(): Promise<{ name: string | null; phone: string | null }>;
+  /** Save farmer name (+ phone display) to profiles row. */
+  saveProfile(input: { name: string; phone?: string }): Promise<{ ok: true }>;
   // Places (demo list until Google Places is wired)
   searchPlaces(query: string): Promise<Place[]>;
   // Farmer bookings
@@ -120,6 +122,7 @@ export const toE164India = (phone: string): string => {
 // ---------------------------------------------------------------- mock ----
 export function createMockServices(role: AppRole): VahanaXServices {
   let bookings: Booking[] = [];
+  let mockProfile: { name: string | null; phone: string | null } = { name: null, phone: null };
   const demoRequest = (): Booking => {
     const pickup = DEMO_PLACES[0], drop = DEMO_PLACES[1];
     return {
@@ -144,7 +147,8 @@ export function createMockServices(role: AppRole): VahanaXServices {
     },
     async signOut() { /* mock: nothing to clear */ },
     async hasSession() { return false; },
-    async profile() { return { name: null, phone: null }; },
+async profile() { return mockProfile; },
+    async saveProfile(input) { await delay(200); mockProfile = { name: input.name.trim(), phone: input.phone ?? mockProfile.phone }; return { ok: true }; },
     async searchPlaces(query) {
       await delay(150);
       const q = query.trim().toLowerCase();
@@ -309,6 +313,15 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       if (!user) return { name: null, phone: null };
       const { data: row } = await client.from("profiles").select("full_name, phone").eq("id", user.id).maybeSingle();
       return { name: row?.full_name ?? null, phone: row?.phone ?? user.phone ?? null };
+    },
+    async saveProfile(input) {
+      const userId = await requireUserId();
+      const name = input.name.trim();
+      if (!name) throw new Error("Name is required.");
+      const { error } = await client.from("profiles")
+        .upsert({ id: userId, role, full_name: name, ...(input.phone ? { phone: toE164India(input.phone) } : {}) }, { onConflict: "id" });
+      throwIf(error);
+      return { ok: true };
     },
     async searchPlaces(query) {
       // TODO(Sunday+): Google Places autocomplete with EXPO_PUBLIC_GOOGLE_MAPS_API_KEY.

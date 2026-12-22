@@ -564,9 +564,9 @@ export function AccountScreen({ draft, go, onLogout }: any) {
   const [real, setReal] = useState<{ name: string | null; phone: string | null } | null>(null);
   const realBookings = useRealBookings();
   const savedReal = formatRupees((realBookings ?? []).filter(b => b.status === "delivered").reduce((sum, b) => sum + (b.fare.discount || 0), 0));
-  useEffect(() => { if (api.mode === "supabase") api.profile().then(setReal).catch(() => undefined); }, []);
-  const displayName = api.mode === "supabase" ? (real?.name || "VahanaX Farmer") : tr("farmerName");
-  const displaySub = api.mode === "supabase" ? (real?.phone || "") : tr("farmerProfileSub");
+  useEffect(() => { api.profile().then(setReal).catch(() => undefined); }, []);
+  const displayName = real?.name || (api.mode === "supabase" ? "VahanaX Farmer" : tr("farmerName"));
+  const displaySub = real?.phone || (api.mode === "supabase" ? "" : tr("farmerProfileSub"));
   const soon = (title: string) => () => toast(tr("comingSoon", { item: title }));
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
@@ -587,6 +587,7 @@ export function AccountScreen({ draft, go, onLogout }: any) {
         </View>
         <Text style={[styles.sectionLabel, f(800), { marginTop: 2 }]}>{tr("settings")}</Text>
         <MenuList items={[
+          { icon: "user", title: tr("editProfile"), sub: tr("editProfileSub"), onPress: () => go("editProfile") },
           { icon: "globe", title: tr("language"), sub: lang === "te" ? tr("telugu") : tr("english"), onPress: () => setLang(lang === "te" ? "en" : "te") },
           { icon: "pin", title: tr("savedLocations"), sub: REAL && draft ? `${draft.pickup.name} → ${draft.drop.name}` : tr("savedLocationsSub"),
             onPress: REAL ? () => toast(tr("savedLocationsToast", { pickup: draft?.pickup.name ?? "", drop: draft?.drop.name ?? "" })) : soon(tr("savedLocations")) },
