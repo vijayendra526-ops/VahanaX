@@ -83,7 +83,8 @@ export function createMockServices(role: AppRole): VahanaXServices {
       id: "VX1001", farmerId: "demo-farmer", serviceType: "within_district",
       pickup, drop, goodsType: "paddy", weightKg: 1000, vehicleType: "mini_truck",
       fare: estimateFare("mini_truck", placeDistanceKm(pickup, drop), { loadingHelp: true }),
-      status: "requested", paymentMethod: "upi", loadingHelp: true, when: "now",
+      status: "requested",
+        pickupOtp: String(Math.floor(1000 + Math.random() * 9000)), paymentMethod: "upi", loadingHelp: true, when: "now",
       createdAt: new Date().toISOString(),
     };
   };
@@ -114,7 +115,8 @@ export function createMockServices(role: AppRole): VahanaXServices {
         fare: estimateFare(input.vehicleType, distanceKm, {
           loadingHelp: input.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount,
         }),
-        status: "requested", createdAt: new Date().toISOString(),
+        status: "requested",
+        pickupOtp: String(Math.floor(1000 + Math.random() * 9000)), createdAt: new Date().toISOString(),
       };
       bookings = [booking, ...bookings];
       return booking;
@@ -165,6 +167,7 @@ export function bookingRowToBooking(r: Row): Booking {
     loadingHelp: Boolean(r.loading_help),
     when: r.when_type ?? "now",
     createdAt: r.created_at,
+    pickupOtp: r.pickup_otp ?? undefined,
   };
 }
 
@@ -242,6 +245,7 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         total_fare: fare.total, payment_method: input.paymentMethod,
         loading_help: input.loadingHelp, when_type: input.when,
         status: "requested",
+        pickup_otp: String(Math.floor(1000 + Math.random() * 9000)),
       }).select().single();
       throwIf(error);
       return bookingRowToBooking(data as Row);

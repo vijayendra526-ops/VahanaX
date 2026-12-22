@@ -199,6 +199,7 @@ function Meta({ label, value }: { label: string; value: string }) {
 export function PickupScreen({ request, onArrived, onStartTrip }: { request: Booking; onArrived: () => Promise<boolean>; onStartTrip: () => Promise<boolean> }) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const [arrived, setArrived] = useState(false);
+  const [otp, setOtp] = useState("");
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
@@ -249,10 +250,13 @@ export function PickupScreen({ request, onArrived, onStartTrip }: { request: Boo
                   <Text style={[styles.otpBannerTitle, f(800)]}>{tr("askOtp")}</Text>
                   <Text style={[styles.otpBannerSub, f(600)]}>{tr("askOtpSub")}</Text>
                 </View>
-                {REAL ? null : <Text style={[styles.otpCode, f(800)]}>{TRIP_OTP}</Text>}
+                {REAL ? (
+                  <TextInput style={[styles.otpInput, f(800)]} value={otp} onChangeText={v => setOtp(v.replace(/\D/g, "").slice(0, 4))}
+                    keyboardType="number-pad" placeholder="0000" placeholderTextColor="#7FA6E8" maxLength={4} />
+                ) : <Text style={[styles.otpCode, f(800)]}>{TRIP_OTP}</Text>}
               </View>
               <View style={{ marginTop: 14 }}>
-                <PrimaryButton label={tr(REAL ? "startTripReal" : "confirmOtpStart")} onPress={() => { void onStartTrip(); }} />
+                <PrimaryButton label={tr(REAL ? "startTripReal" : "confirmOtpStart")} onPress={() => { if (REAL && request.pickupOtp && otp !== request.pickupOtp) { toast("Wrong OTP"); return; } void onStartTrip(); }} />
               </View>
             </>
           ) : (
@@ -580,6 +584,7 @@ const styles = StyleSheet.create({
   otpBannerTitle: { color: "#fff", fontSize: 15.5 },
   otpBannerSub: { color: "#BCD2F7", fontSize: 12.5, marginTop: 1 },
   otpCode: { color: colors.amber, fontSize: 27, letterSpacing: 3 },
+  otpInput: { color: "#fff", fontSize: 24, letterSpacing: 4, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, minWidth: 104, textAlign: "center" },
   progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.border, marginTop: 16, overflow: "hidden" },
   progressFill: { height: 8, borderRadius: 4, backgroundColor: colors.legacyBlue },
   stepsRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 16, paddingHorizontal: 4 },

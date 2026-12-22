@@ -23,6 +23,6 @@ export interface Booking {
   id: string; farmerId: string; driverId?: string; serviceType: ServiceType;
   pickup: Place; drop: Place; goodsType: GoodsType; goodsDetail?: SeafoodSubtype; weightKg: number;
   vehicleType: VehicleType; fare: FareBreakdown; status: BookingStatus;
-  paymentMethod: "cash"|"upi"; loadingHelp: boolean; when: WhenType; createdAt: string;
+  paymentMethod: "cash"|"upi"; loadingHelp: boolean; when: WhenType; createdAt: string; pickupOtp?: string;
 }
 export interface DriverProfile { id: string; name: string; phone: string; vehicleType: VehicleType; vehicleNumber: string; rating: number; isOnline: boolean; }

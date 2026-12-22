@@ -105,7 +105,7 @@ function FarmerApp() {
       {screen === "finding" && <FindingScreen draft={draft} booking={booking}
         onCancel={cancelFinding}
         onFound={(b?: Booking) => { if (b) setBooking(b); go("assigned"); }} />}
-      {screen === "assigned" && <AssignedScreen draft={draft} go={go} />}
+      {screen === "assigned" && <AssignedScreen draft={draft} booking={booking} go={go} />}
       {screen === "tracking" && <TrackingScreen draft={draft} booking={booking} go={go} />}
       {screen === "complete" && <CompleteScreen draft={draft} go={go} />}
       {screen === "bookings" && <BookingsScreen draft={draft} go={go} />}

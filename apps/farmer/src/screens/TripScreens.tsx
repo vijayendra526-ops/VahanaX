@@ -118,7 +118,7 @@ function BounceDot({ delay }: { delay: number }) {
 }
 
 // ---------------- Driver assigned (farmer) ----------------
-export function AssignedScreen({ draft, go }: any) {
+export function AssignedScreen({ draft, booking, go }: any) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
   const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
@@ -148,12 +148,12 @@ export function AssignedScreen({ draft, go }: any) {
               </Pressable>
             </View>
           </Card>
-          {!REAL && <View style={styles.otpBanner}>
+          {(booking?.pickupOtp || !REAL) && <View style={styles.otpBanner}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.otpBannerTitle, f(800)]}>{tr("tripStartOtp")}</Text>
               <Text style={[styles.otpBannerSub, f(600)]}>{tr("tripOtpSub")}</Text>
             </View>
-            <Text style={[styles.otpCode, f(800)]}>{TRIP_OTP}</Text>
+            <Text style={[styles.otpCode, f(800)]}>{booking?.pickupOtp ?? TRIP_OTP}</Text>
           </View>}
           <Card style={{ borderRadius: 18, marginTop: 12 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
