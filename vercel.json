@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"npm --workspace @vahanax/admin run build","framework":null,"installCommand":"npm install","outputDirectory":"apps/admin/dist","rewrites":[{"destination":"/index.html","source":"/(.*)"}]}

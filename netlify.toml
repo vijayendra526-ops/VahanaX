@@ -1,0 +1,12 @@
+# VahanaX Admin (apps/admin) — free Netlify deploy from repo root.
+# Env vars to set in Netlify UI (Site settings -> Environment variables):
+#   VITE_SUPABASE_URL=https://innntihtlkerdqpqhmwq.supabase.co
+#   VITE_SUPABASE_ANON_KEY=<Supabase Dashboard -> Settings -> API -> anon public key>
+[build]
+  command = "npm --workspace @vahanax/admin run build"
+  publish = "apps/admin/dist"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
