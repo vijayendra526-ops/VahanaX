@@ -138,7 +138,8 @@ function DriverApp() {
       await api.setOnline(v);
     } catch (e) {
       // Documents not approved yet: clear message, stay offline.
-      toast(e instanceof Error && e.message === "DOCUMENTS_NOT_APPROVED"
+      toast(e instanceof Error && e.message === "DOCUMENT_EXPIRED" ? tr("docExpiredGateBody")
+        : e instanceof Error && e.message === "DOCUMENTS_NOT_APPROVED"
         ? tr("docGateBody") : tr("actionFailedToast"));
       return false;
     }

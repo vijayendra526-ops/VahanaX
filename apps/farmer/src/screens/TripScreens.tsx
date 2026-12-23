@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { colors, estimateFare, formatRupees, formatScheduledAt, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverIdentity, type DriverLocation, type StringKey } from "@vahanax/shared";
+import { colors, estimateFare, formatRupees, formatScheduledAt, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverIdentity, type PolicyKind, type RateConfig, type DriverLocation, type StringKey } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { DEMO_DRIVER, TRIP_OTP, api } from "../services/mockApi";
 import { SupportTicketModal } from "../components/SupportTicketModal";
+import { PolicyModal } from "../components/PolicyModal";
 
 // Real-mode data: bookings from Supabase. Mock mode never calls this
 // (screens keep the exact approved demo rows).
@@ -47,6 +48,13 @@ function useDriverIdentity(driverId?: string) {
     return () => { live = false; };
   }, [driverId]);
   return identity;
+}
+function useRateConfig(): RateConfig {
+  const [rates, setRates] = useState<RateConfig>(DEFAULT_RATE_CONFIG);
+  useEffect(() => { let live = true;
+    api.rateConfig().then(r => { if (live) setRates(r); }).catch(() => undefined);
+    return () => { live = false; }; }, []);
+  return rates;
 }
 const LIVE_STATUSES = ["requested", "accepted", "arriving_pickup", "loading", "on_the_way"];
 const bookingKind = (b: Booking) => LIVE_STATUSES.includes(b.status) ? "live" : b.status === "delivered" ? "done" : "cancelled";
@@ -197,7 +205,8 @@ export function AssignedScreen({ draft, booking, go, onCancelBooking, onDriverCa
   const drop = booking?.drop ?? draft.drop;
   const vehicleType = booking?.vehicleType ?? draft.vehicleType;
   const distanceKm = placeDistanceKm(pickup, drop);
-  const fare = booking?.fare ?? estimateFare(vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
+  const rates = useRateConfig();
+  const fare = booking?.fare ?? estimateFare(vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: rates.launchDiscount, config: rates });
   const driverName = REAL ? (identity?.name || tr("driverAssignedGeneric")) : tr("driverName");
   return (
     <View style={{ flex: 1, backgroundColor: colors.scrollBg }}>
@@ -425,7 +434,8 @@ export function CompleteScreen({ draft, booking, go }: any) {
   const weightKg = booking?.weightKg ?? draft.weightKg;
   const paymentMethod = booking?.paymentMethod ?? draft.paymentMethod;
   const distanceKm = placeDistanceKm(pickup, drop);
-  const fare = booking?.fare ?? estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
+  const rates = useRateConfig();
+  const fare = booking?.fare ?? estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: rates.launchDiscount, config: rates });
   const tripFare = fare.total + fare.discount;
   const finish = async () => {
     if (busy) return;
@@ -475,7 +485,8 @@ export function BookingsScreen({ draft, go, onOpenBooking }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const realBookings = useRealBookings();
   const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
-  const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
+  const rates = useRateConfig();
+  const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: rates.launchDiscount, config: rates });
   const demoRows = [
     { status: "live", when: tr("today"), route: `${draft.pickup.name} → ${draft.drop.name}`, meta: `${tr(`goods_${draft.goodsType}` as StringKey)} ${weightLabel(lang, draft.weightKg)} · ${tr(`vehicle_${draft.vehicleType}` as StringKey)}`, fare: formatRupees(fare.total), link: tr("track") },
     { status: "done", when: tr("dec12"), route: "Bantumilli → Machilipatnam", meta: `${tr("goods_coconut")} ${weightLabel(lang, 2000)} · ${tr("vehicle_pickup")}`, fare: "₹1,180", link: "★ 5" },
@@ -644,8 +655,9 @@ export function PaymentsScreen({ draft, setDraft }: any) {
 // ---------------- Account ----------------
 export function AccountScreen({ draft, go, onLogout }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang, setLang } = useLang();
-  const [real, setReal] = useState<{ name: string | null; phone: string | null } | null>(null);
+  const [real, setReal] = useState<{ name: string | null; phone: string | null; rating?: number | null } | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [policy, setPolicy] = useState<PolicyKind | null>(null);
   const realBookings = useRealBookings();
   const savedReal = formatRupees((realBookings ?? []).filter(b => b.status === "delivered").reduce((sum, b) => sum + (b.fare.discount || 0), 0));
   useEffect(() => { api.profile().then(setReal).catch(() => undefined); }, []);
@@ -666,7 +678,7 @@ export function AccountScreen({ draft, go, onLogout }: any) {
         </View>
         <View style={styles.statGrid}>
           <Stat value={REAL ? (realBookings === null ? "—" : String(realBookings.length)) : "14"} label={tr("statTrips")} />
-          <Stat value={api.mode === "supabase" ? "—" : "4.9"} label={tr("statRating")} />
+          <Stat value={REAL ? (real?.rating ? `${real.rating} ★` : "—") : "4.9"} label={tr("statRating")} />
           <Stat value={REAL ? savedReal : "₹640"} label={tr("statSaved")} />
         </View>
         <Text style={[styles.sectionLabel, f(800), { marginTop: 2 }]}>{tr("settings")}</Text>
@@ -679,10 +691,22 @@ export function AccountScreen({ draft, go, onLogout }: any) {
           { icon: "doc", title: tr("invoices"), sub: tr("invoicesSub"), onPress: REAL ? () => go("bookings") : soon(tr("invoices")) },
           { icon: "help", title: tr("support"), sub: tr("supportSub"), onPress: () => setSupportOpen(true) },
           { icon: "shield", title: tr("safety"), sub: tr("safetySub"), onPress: REAL ? () => toast(tr("safetyToastReal")) : soon(tr("safety")) },
+          { icon: "doc", title: tr("privacyPolicy"), sub: tr("policiesSub"), onPress: () => setPolicy("privacy") },
+          { icon: "doc", title: tr("termsOfService"), onPress: () => setPolicy("terms") },
+          { icon: "doc", title: tr("refundPolicy"), onPress: () => setPolicy("refund") },
+          { icon: "user", title: tr("deleteAccount"), sub: tr("deleteAccountSub"),
+            onPress: () => Alert.alert(tr("deleteAccountTitle"), tr("deleteAccountBody"), [
+              { text: tr("cancel"), style: "cancel" },
+              { text: tr("deleteAccountConfirm"), style: "destructive", onPress: async () => {
+                try { await api.deleteAccount(); toast(tr("deleteAccountDone")); onLogout(); }
+                catch { toast(tr("actionFailedToast")); }
+              } },
+            ]) },
         ]} />
         <View style={{ marginTop: 18 }}><GhostButton label={tr("logout")} onPress={onLogout} /></View>
       </ScrollView>
       <SupportTicketModal visible={supportOpen} title={tr("support")} onClose={() => setSupportOpen(false)} />
+      <PolicyModal kind={policy} onClose={() => setPolicy(null)} />
     </View>
   );
 }

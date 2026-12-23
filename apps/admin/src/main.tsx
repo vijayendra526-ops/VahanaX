@@ -17,6 +17,8 @@ const NAV: [Page, string][] = [
 const inr = (n: number) => "₹" + Math.round(n || 0).toLocaleString("en-IN");
 const dt = (s?: string) => (s ? new Date(s).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const label = (s?: string) => (s || "—").replaceAll("_", " ");
+const docExpired = (d: Row) => ["rc_expiry_date", "licence_expiry_date", "insurance_expiry_date"]
+  .some((k) => d[k] && new Date(d[k] + "T00:00:00").getTime() < new Date().setHours(0, 0, 0, 0));
 
 function useData(active: boolean) {
   const [data, setData] = useState<{ bookings: Row[]; drivers: Row[]; profiles: Row[]; vehicles: Row[]; rates: Row | null; tickets: Row[] }>(
@@ -161,7 +163,7 @@ function Bookings({ data, nameOf, reload }: any) {
   const [filter, setFilter] = useState("all"); const [sel, setSel] = useState<Row | null>(null);
   const rows = data.bookings.filter((b: Row) => filter === "all" || b.status === filter);
   const vehType = new Map<string, string>(data.vehicles.map((v: Row) => [v.driver_id, v.type]));
-  const assignable = data.drivers.filter((d: Row) => d.documents_status === "approved"
+  const assignable = data.drivers.filter((d: Row) => d.documents_status === "approved" && !docExpired(d)
     && (!sel || vehType.get(d.id) === sel.vehicle_type));
   const selExpired = sel?.status === "requested" && sel?.expires_at
     && new Date(sel.expires_at).getTime() <= Date.now();
@@ -208,8 +210,8 @@ function Drivers({ data, nameOf, reload }: any) {
       return <tr key={d.id}><td>{nameOf(d.id)}</td><td>{p?.phone || "—"}</td>
         <td>{v ? `${label(v.type)} · ${v.registration_number}` : "—"}</td><td>★ {d.rating}</td><td>{t.length}</td>
         <td>{inr(t.reduce((s: number, b: Row) => s + b.total_fare, 0))}</td>
-        <td><span className="pill">{label(d.documents_status)}</span></td>
-        <td>{d.is_online ? "Online" : "Offline"}</td>
+        <td><span className="pill">{docExpired(d) ? "document expired" : label(d.documents_status)}</span></td>
+        <td>{d.is_online && !docExpired(d) ? "Online" : "Offline"}</td>
         <td>{d.is_online && <button onClick={async () => { await sb!.from("drivers").update({ is_online: false }).eq("id", d.id); void reload(); }}>Set offline</button>}</td></tr>; })}
     </tbody></table>{!data.drivers.length && <p className="muted">No drivers yet.</p>}</div>;
 }
@@ -218,32 +220,55 @@ const DOCS: [string, string][] = [["rc", "RC"], ["licence", "Driving licence"], 
 function Documents({ data, nameOf, reload }: any) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
+  const [expiry, setExpiry] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState<Record<string, string>>({});
   const view = async (path: string) => {
     const { data: s, error } = await sb!.storage.from("driver-documents").createSignedUrl(path, 600);
     if (error) setMsg(error.message); else setUrls((u) => ({ ...u, [path]: s.signedUrl }));
   };
   const decide = async (d: Row, ok: boolean) => {
     const st = ok ? "approved" : "rejected";
-    const { error } = await sb!.from("drivers").update({
+    if (!ok && !(reason[d.id] ?? "").trim()) { setMsg("Enter a reject reason — the driver will see it."); return; }
+    const exp = (key: string) => expiry[`${d.id}:${key}`] || d[`${key}_expiry_date`] || null;
+    let { error } = await sb!.from("drivers").update({
       documents_status: st, rc_document_status: st, licence_document_status: st,
       insurance_document_status: st, is_verified: ok, documents_reviewed_at: new Date().toISOString(),
+      rc_expiry_date: exp("rc"), licence_expiry_date: exp("licence"), insurance_expiry_date: exp("insurance"),
+      documents_reject_reason: ok ? null : reason[d.id].trim(),
       ...(ok ? {} : { is_online: false }),
     }).eq("id", d.id);
+    if (error && /expiry_date|reject_reason/.test(error.message)) {
+      // Migration 0012 not run yet: approve/reject still works.
+      ({ error } = await sb!.from("drivers").update({
+        documents_status: st, rc_document_status: st, licence_document_status: st,
+        insurance_document_status: st, is_verified: ok, documents_reviewed_at: new Date().toISOString(),
+        ...(ok ? {} : { is_online: false }),
+      }).eq("id", d.id));
+      if (!error) setMsg("Saved. Expiry/reason need the latest database update to store.");
+    }
     if (error) setMsg(error.message); else void reload();
   };
   const list = data.drivers.filter((d: Row) => d.documents_status !== "not_uploaded");
   return <>{msg && <p className="err">{msg}</p>}
     {!list.length && <div className="card"><p className="muted">No document reviews yet.</p></div>}
     {list.map((d: Row) => <div className="card" key={d.id}>
-      <div className="row"><strong>{nameOf(d.id)}</strong><span className="pill">{label(d.documents_status)}</span>
+      <div className="row"><strong>{nameOf(d.id)}</strong>
+        <span className="pill">{docExpired(d) ? "document expired" : label(d.documents_status)}</span>
         <span className="muted">{dt(d.documents_reviewed_at)}</span></div>
+      {d.documents_status === "rejected" && d.documents_reject_reason &&
+        <p className="err">Reject reason: {d.documents_reject_reason}</p>}
       <div className="docs">{DOCS.map(([key, title]) => { const path = d[`${key}_document_path`];
         return <div key={key} className="doc"><strong>{title}</strong>
           <span className="pill">{label(d[`${key}_document_status`])}</span>
           {path ? (urls[path] ? <a href={urls[path]} target="_blank" rel="noreferrer"><img src={urls[path]} alt={title} /></a>
             : <button onClick={() => void view(path)}>View photo</button>) : <span className="muted">Not uploaded</span>}
+          <label>Expiry date<input type="date"
+            value={expiry[`${d.id}:${key}`] ?? d[`${key}_expiry_date`] ?? ""}
+            onChange={(e) => setExpiry((x) => ({ ...x, [`${d.id}:${key}`]: e.target.value }))} /></label>
         </div>; })}</div>
-      {d.documents_status === "pending" && <div className="row">
+      {(d.documents_status === "pending" || docExpired(d)) && <div className="row">
+        <input placeholder="Reject reason (driver sees this)" style={{ flex: 1 }}
+          value={reason[d.id] ?? ""} onChange={(e) => setReason((x) => ({ ...x, [d.id]: e.target.value }))} />
         <button className="primary" onClick={() => void decide(d, true)}>Approve</button>
         <button className="danger" onClick={() => void decide(d, false)}>Reject</button></div>}
     </div>)}</>;

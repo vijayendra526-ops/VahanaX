@@ -1,13 +1,21 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, parseArrivalDate, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, travelMins, weightLabel, SCHEDULE_HOURS, defaultScheduledAt, formatScheduledAt, scheduleDays, slotLabel,
-  type Booking, type GoodsType, type SeafoodSubtype, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
+  type Booking, type GoodsType, type RateConfig, type SeafoodSubtype, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
 import type { BookingDraft } from "../types";
 import { MapPicker, currentPlace } from "../components/MapPicker";
 import * as Location from "expo-location";
 import { api } from "../services/mockApi";
 
+/** Live admin rates; approved defaults until rate_config loads. */
+function useRateConfig(): RateConfig {
+  const [rates, setRates] = useState<RateConfig>(DEFAULT_RATE_CONFIG);
+  useEffect(() => { let live = true;
+    api.rateConfig().then(r => { if (live) setRates(r); }).catch(() => undefined);
+    return () => { live = false; }; }, []);
+  return rates;
+}
 const GOODS_ICON: Record<GoodsType, IconName> = {
   paddy: "wheat", maize: "leaf", banana: "banana", coconut: "circle", chilli: "flame",
   vegetables: "carrot", cotton: "cloud", turmeric: "sun", seafood: "fish", other: "package",
@@ -518,7 +526,8 @@ export function VehicleScreen({ draft, setDraft, go, back }: any) {
   const recommended = recommendVehicle(draft.weightKg, distanceKm, draft.goodsType);
   const recVehicle = VEHICLES.find(v => v.type === recommended)!;
   const others = VEHICLES.filter(v => v.type !== recommended);
-  const fareOf = (type: VehicleType) => estimateFare(type, distanceKm, { loadingHelp: draft.loadingHelp });
+  const rates = useRateConfig();
+  const fareOf = (type: VehicleType) => estimateFare(type, distanceKm, { loadingHelp: draft.loadingHelp, config: rates });
   const pickVehicle = (type: VehicleType, capacityKg: number) => {
     if (capacityKg < draft.weightKg) {
       toast(tr("capacityToast", { veh: tr(`vehicle_${type}` as StringKey), weight: weightLabel(lang, draft.weightKg) }));
@@ -588,9 +597,10 @@ export function VehicleScreen({ draft, setDraft, go, back }: any) {
 export function ReviewScreen({ draft, setDraft, go, back, onBook }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const distanceKm = placeDistanceKm(draft.pickup, draft.drop);
-  const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount });
+  const rates = useRateConfig();
+  const fare = estimateFare(draft.vehicleType, distanceKm, { loadingHelp: draft.loadingHelp, discount: rates.launchDiscount, config: rates });
   const vehicle = VEHICLES.find(v => v.type === draft.vehicleType)!;
-  const rate = DEFAULT_RATE_CONFIG.vehicles[draft.vehicleType as VehicleType];
+  const rate = rates.vehicles[draft.vehicleType as VehicleType];
   const whenLabel = draft.when === "scheduled" && draft.scheduledAt
     ? `${tr("scheduledFor")} · ${formatScheduledAt(draft.scheduledAt, lang)}`
     : draft.when === "now" ? tr("whenNowLabel") : draft.when === "today" ? tr("whenTodayLabel") : tr("whenTomorrowLabel");

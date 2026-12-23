@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Location from "expo-location";
 import * as ImagePicker from "expo-image-picker";
-import { VEHICLES, colors, formatRupees, formatScheduledAt, weightLabel, type Booking, type DocumentStatus, type DriverDocumentState, type DriverDocumentType, type PartyProfile, type Place, type StringKey, type VehicleType } from "@vahanax/shared";
+import { VEHICLES, colors, formatRupees, formatScheduledAt, hasExpiredDocument, weightLabel, type Booking, type DocumentStatus, type DriverDocumentState, type DriverDocumentType, type PartyProfile, type Place, type PolicyKind, type StringKey, type VehicleType } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, Chip, GhostButton, GradientFill, Icon, Label, Logo, MenuList, MockMap, Plate, PrimaryButton, RouteSummary, Stars, Toggle, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { TRIP_OTP, api } from "../services/mockApi";
 import { SupportTicketModal } from "../components/SupportTicketModal";
+import { PolicyModal } from "../components/PolicyModal";
 
 const REAL = api.mode === "supabase";
 /** Farmer name/phone for an accepted booking (RLS booking-party read). */
@@ -69,6 +70,7 @@ export function DocumentsSection({ docs, onChange }: {
 }) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const [uploading, setUploading] = useState<DriverDocumentType | null>(null);
+  const [expiry, setExpiry] = useState<Partial<Record<DriverDocumentType, string>>>({});
   const pick = async (type: DriverDocumentType) => {
     if (uploading) return;
     try {
@@ -80,7 +82,11 @@ export function DocumentsSection({ docs, onChange }: {
       const asset = result.canceled ? null : result.assets[0];
       if (!asset) return;
       setUploading(type);
-      const next = await api.uploadDriverDocument(type, { uri: asset.uri, mimeType: asset.mimeType });
+      const exp = (expiry[type] ?? "").trim();
+      const next = await api.uploadDriverDocument(type, {
+        uri: asset.uri, mimeType: asset.mimeType,
+        expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(exp) ? exp : undefined,
+      });
       onChange(next);
       toast(tr("docUploadedToast"));
     } catch {
@@ -89,14 +95,18 @@ export function DocumentsSection({ docs, onChange }: {
       setUploading(null);
     }
   };
-  const approved = docs?.status === "approved";
+  const expired = hasExpiredDocument(docs);
+  const approved = docs?.status === "approved" && !expired;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
   return (
     <View>
       <View style={[styles.docGate, approved && styles.docGateApproved]}>
         <Icon name={approved ? "check" : "shield"} size={24} color={approved ? colors.greenDark : colors.primary} />
         <View style={{ flex: 1 }}>
-          <Text style={[styles.docGateTitle, f(800)]}>{tr(approved ? "docApprovedTitle" : "docGateTitle")}</Text>
-          <Text style={[styles.docGateBody, f(600)]}>{tr(approved ? "docApprovedBody" : "docGateBody")}</Text>
+          <Text style={[styles.docGateTitle, f(800)]}>{tr(expired ? "docExpiredGateTitle" : approved ? "docApprovedTitle" : "docGateTitle")}</Text>
+          <Text style={[styles.docGateBody, f(600)]}>{tr(expired ? "docExpiredGateBody" : approved ? "docApprovedBody" : "docGateBody")}</Text>
+          {docs?.status === "rejected" && docs.rejectReason
+            ? <Text style={[styles.docGateBody, f(700), { color: colors.red }]}>{tr("docRejectReason", { reason: docs.rejectReason })}</Text> : null}
         </View>
       </View>
       {DOC_TYPES.map(d => {
@@ -104,8 +114,11 @@ export function DocumentsSection({ docs, onChange }: {
         const status: DocumentStatus = state?.status ?? "not_uploaded";
         const done = status === "approved";
         const busy = uploading === d.id;
+        const expDate = state?.expiryDate ?? null;
+        const isExpired = expDate ? new Date(expDate + "T00:00:00").getTime() < today.getTime() : false;
         return (
-          <Pressable key={d.id} disabled={busy} onPress={() => void pick(d.id)}
+          <View key={d.id}>
+          <Pressable disabled={busy} onPress={() => void pick(d.id)}
             style={[styles.docRow, done && styles.docRowDone]}>
             <Icon name={done ? "check" : status === "pending" ? "clock" : "upload"}
               size={22} color={done ? colors.green : colors.primary} />
@@ -113,14 +126,22 @@ export function DocumentsSection({ docs, onChange }: {
               <Text style={[styles.docTitle, f(800)]}>{tr(d.title)}</Text>
               <Text style={[styles.docSub, f(600)]}>{tr(d.sub)}</Text>
               <Text style={[styles.docStatus, f(700), done && { color: colors.greenDark },
-                status === "rejected" && { color: colors.red }]}>
-                {tr(DOC_STATUS_KEY[status])}
+                (status === "rejected" || isExpired) && { color: colors.red }]}>
+                {isExpired ? tr("docExpired") : tr(DOC_STATUS_KEY[status])}
+                {expDate && !isExpired ? ` · ${tr("docExpiresOn", { date: expDate })}` : ""}
               </Text>
             </View>
             <Text style={[styles.docAction, f(800)]}>
               {busy ? tr("docUploading") : state?.path ? tr("docChange") : tr("upload")}
             </Text>
           </Pressable>
+          <TextInput
+            style={[styles.docExpiryInput, f(600)]}
+            value={expiry[d.id] ?? expDate ?? ""}
+            onChangeText={v => setExpiry(e => ({ ...e, [d.id]: v }))}
+            placeholder={tr("docExpiry")} placeholderTextColor={colors.placeholder}
+            maxLength={10} keyboardType="numbers-and-punctuation" />
+          </View>
         );
       })}
     </View>
@@ -219,7 +240,9 @@ export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: 
   const profile = useProfile();
   const [docs, setDocs] = useDriverDocuments();
   const [earn, setEarn] = useState<{ today: number; tripsToday: number } | null>(null);
+  const [myRating, setMyRating] = useState<number | null>(null);
   useEffect(() => { if (REAL) api.earnings().then(setEarn).catch(() => setEarn({ today: 0, tripsToday: 0 })); }, []);
+  useEffect(() => { if (REAL) api.driverState().then(st => setMyRating(st.rating)).catch(() => undefined); }, []);
   // Real map centred on the driver (no fake route/pins in real mode).
   const [myPlace, setMyPlace] = useState<Place | null>(null);
   useEffect(() => {
@@ -275,7 +298,7 @@ export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: 
             </View>
             <Toggle big value={online} onChange={toggle} />
           </View>
-          {REAL && docs && docs.status !== "approved" ? (
+          {REAL && docs && (docs.status !== "approved" || hasExpiredDocument(docs)) ? (
             <View style={{ marginTop: 16 }}>
               <DocumentsSection docs={docs} onChange={setDocs} />
             </View>
@@ -283,7 +306,7 @@ export function DriverHomeScreen({ online, setOnline, onNewRequest }: { online: 
           <View style={styles.statGrid}>
             <Stat value={REAL ? formatRupees(earn?.today ?? 0) : "₹2,840"} label={tr(REAL ? "todayTripFares" : "todayEarnings")} />
             <Stat value={REAL ? String(earn?.tripsToday ?? 0) : "6"} label={tr("tripsToday")} />
-            <Stat value={REAL ? "—" : "4.8 ★"} label={tr("statRating")} />
+            <Stat value={REAL ? (myRating ? `${myRating} ★` : "—") : "4.8 ★"} label={tr("statRating")} />
           </View>
           {online ? (
             <PrimaryButton label={tr(REAL ? "checkRequests" : "newRequestCta")} onPress={onNewRequest} />
@@ -607,7 +630,7 @@ export function DriverTripScreen({ request, onComplete }: { request: Booking; on
 // ---------------- Complete (driver) ----------------
 export function DriverCompleteScreen({ request, go }: { request: Booking; go: (s: any) => void }) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
-  const [stars, setStars] = useState(5);
+  const [stars, setStars] = useState(REAL ? 0 : 5);
   const [paid, setPaid] = useState(request.paymentStatus === "paid");
   const [payBusy, setPayBusy] = useState(false);
   const tripFare = request.fare.total;
@@ -627,10 +650,13 @@ export function DriverCompleteScreen({ request, go }: { request: Booking; go: (s
           {REAL ? null : <BillRow label={tr("appCommission")} value={`−${formatRupees(tripFare - earn)}`} />}
           <BillRow label={tr(REAL ? "tripFareBeforeCommission" : "yourEarnings")} value={formatRupees(earn)} bold />
         </Card>
-        {REAL ? null : (<>
         <Text style={[styles.rateLabel, f(800)]}>{tr("farmerRating")}</Text>
-        <Stars rating={stars} onRate={n => { setStars(n); toast(tr("starsGiven", { n })); }} />
-        </>)}
+        <Stars rating={stars} onRate={async n => {
+          setStars(n);
+          if (!REAL) { toast(tr("starsGiven", { n })); return; }
+          try { await api.rateBooking(request.id, n); toast(tr("rateFarmerSaved")); }
+          catch { toast(tr("actionFailedToast")); }
+        }} />
         <Text style={[styles.rateHint, f(600)]}>{REAL
           ? tr(request.paymentMethod === "upi" ? "collectUpiReal" : "collectCashReal")
           : tr(request.paymentMethod === "upi" ? "paidUpiWallet" : "paidCash")}</Text>
@@ -756,7 +782,10 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
   const [realTrips, setRealTrips] = useState<Booking[]>([]);
   const [vehicleLabel, setVehicleLabel] = useState<string | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [policy, setPolicy] = useState<PolicyKind | null>(null);
+  const [myRating, setMyRating] = useState<number | null>(null);
   useEffect(() => {
+    if (REAL) api.driverState().then(s => setMyRating(s.rating)).catch(() => undefined);
     if (REAL) api.listBookings()
       .then(bs => setRealTrips(bs.filter(b => b.status === "delivered")))
       .catch(() => setRealTrips([]));
@@ -789,7 +818,7 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
         </View>
         <View style={styles.statGrid}>
           <Stat value={REAL ? String(realTrips.length) : "320"} label={tr("statTrips")} />
-          <Stat value={REAL ? "—" : "4.8 ★"} label={tr("statRating")} />
+          <Stat value={REAL ? (myRating ? `${myRating} ★` : "—") : "4.8 ★"} label={tr("statRating")} />
           <Stat value={REAL ? formatRupees(monthTotal) : "₹48k"} label={tr("thisMonth")} />
         </View>
         <Text style={[styles.sectionLabel, f(800), { marginTop: 2 }]}>{tr("settings")}</Text>
@@ -809,6 +838,17 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
             onPress: () => setSupportOpen(true) },
           { icon: "shield", title: tr("safety"), sub: tr("safetyDriverSub"),
             onPress: REAL ? () => toast(tr("safetyToastReal")) : soon(tr("safety")) },
+          { icon: "doc", title: tr("privacyPolicy"), sub: tr("policiesSub"), onPress: () => setPolicy("privacy") },
+          { icon: "doc", title: tr("termsOfService"), onPress: () => setPolicy("terms") },
+          { icon: "doc", title: tr("refundPolicy"), onPress: () => setPolicy("refund") },
+          { icon: "user", title: tr("deleteAccount"), sub: tr("deleteAccountSub"),
+            onPress: () => Alert.alert(tr("deleteAccountTitle"), tr("deleteAccountBody"), [
+              { text: tr("cancel"), style: "cancel" },
+              { text: tr("deleteAccountConfirm"), style: "destructive", onPress: async () => {
+                try { await api.deleteAccount(); toast(tr("deleteAccountDone")); onLogout(); }
+                catch { toast(tr("actionFailedToast")); }
+              } },
+            ]) },
         ]} />
         {REAL ? (
           <>
@@ -819,6 +859,7 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
         <View style={{ marginTop: 18 }}><GhostButton label={tr("logout")} onPress={onLogout} /></View>
       </ScrollView>
       <SupportTicketModal visible={supportOpen} title={tr("driverSupport")} onClose={() => setSupportOpen(false)} />
+      <PolicyModal kind={policy} onClose={() => setPolicy(null)} />
     </View>
   );
 }
@@ -835,6 +876,7 @@ const styles = StyleSheet.create({
   docSub: { fontSize: 12.5, color: colors.muted2, marginTop: 1 },
   docAction: { fontSize: 13.5, color: colors.primary, flexShrink: 1, textAlign: "right" },
   docStatus: { fontSize: 12.5, color: colors.muted2, marginTop: 3 },
+  docExpiryInput: { backgroundColor: "#fff", borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, minHeight: 44, fontSize: 14, color: colors.ink, marginTop: -4, marginBottom: 12 },
   docGate: { flexDirection: "row", alignItems: "flex-start", gap: 12, backgroundColor: colors.tint, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12 },
   docGateApproved: { backgroundColor: colors.greenTint2, borderColor: colors.greenBorder },
   docGateTitle: { fontSize: 15, color: colors.ink },

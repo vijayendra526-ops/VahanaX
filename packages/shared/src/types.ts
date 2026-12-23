@@ -37,7 +37,20 @@ export type DocumentStatus = "not_uploaded" | "pending" | "approved" | "rejected
 export interface DriverDocumentState {
   /** Overall review status; rides need "approved". */
   status: DocumentStatus;
-  documents: Record<DriverDocumentType, { path: string | null; status: DocumentStatus }>;
+  /** Why admin rejected (shown to driver); null otherwise. */
+  rejectReason?: string | null;
+  documents: Record<DriverDocumentType, {
+    path: string | null; status: DocumentStatus;
+    /** YYYY-MM-DD; past date blocks going online (migration 0012). */
+    expiryDate?: string | null;
+  }>;
+}
+/** True when any document expiry date is in the past. */
+export function hasExpiredDocument(docs: DriverDocumentState | null | undefined): boolean {
+  if (!docs) return false;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return Object.values(docs.documents).some(d =>
+    d.expiryDate ? new Date(d.expiryDate + "T00:00:00").getTime() < today.getTime() : false);
 }
 
 /** Live driver GPS position (driver_locations row). */

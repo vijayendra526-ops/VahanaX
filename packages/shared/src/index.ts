@@ -8,3 +8,4 @@ export * from "./schedule";
 export * from "./i18n";
 export * from "./notifications";
 export * from "./backend";
+export * from "./policies";

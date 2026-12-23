@@ -3,9 +3,12 @@ import { DEMO_PLACES, VEHICLES } from "../catalog";
 import { DEFAULT_RATE_CONFIG, estimateFare } from "../pricing";
 import { placeDistanceKm } from "../catalog";
 import { isRequestExpired, isRequestVisibleNow, requestExpiresAt } from "../schedule";
-import type {
-  Booking, BookingStatus, DocumentStatus, DriverDocumentState, DriverDocumentType,
-  DriverLocation, GoodsType, Language, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
+import {
+  hasExpiredDocument,
+  type Booking, type BookingStatus, type DocumentStatus, type DriverDocumentState,
+  type DriverDocumentType, type DriverLocation, type GoodsType, type Language,
+  type Place, type RateConfig, type SeafoodSubtype, type ServiceType,
+  type VehicleType, type WhenType,
 } from "../types";
 import type { PushEvent } from "../notifications";
 import { getBackendConfig, type BackendMode } from "./config";
@@ -56,6 +59,7 @@ export interface DriverState {
   /** Document review state; null when migration 0008 is not run yet. */
   documents: DriverDocumentState | null;
   registrationComplete: boolean;
+  rating: number | null;
   name: string | null;
   vehicleType: VehicleType | null;
   vehicleNumber: string | null;
@@ -70,7 +74,11 @@ export interface VahanaXServices {
   verifyOtp(phone: string, otp: string): Promise<AuthResult>;
   signOut(): Promise<void>;
   hasSession(): Promise<boolean>;
-  profile(): Promise<{ name: string | null; phone: string | null }>;
+  profile(): Promise<{ name: string | null; phone: string | null; rating?: number | null; ratingCount?: number }>;
+  /** Live admin rates (rate_config); falls back to approved defaults. */
+  rateConfig(): Promise<RateConfig>;
+  /** Delete/anonymise own account, then sign out. */
+  deleteAccount(): Promise<{ ok: true }>;
   /** Save farmer name (+ phone display) to profiles row. */
   saveProfile(input: { name: string; phone?: string }): Promise<{ ok: true }>;
   // Places (demo list until Google Places is wired)
@@ -102,7 +110,8 @@ export interface VahanaXServices {
    *  any), then on every realtime change. Returns an unsubscribe fn. */
   subscribeDriverLocation(driverId: string, onChange: (loc: DriverLocation) => void): Unsubscribe;
   earnings(): Promise<{ today: number; week: number; tripsToday: number }>;
-  /** Farmer rates the assigned driver (ratings table, unique per booking+from). */
+  /** Rate the other party (farmer->driver or driver->farmer); averages
+   *  update via the ratings trigger (migration 0012). */
   rateBooking(bookingId: string, stars: number): Promise<{ ok: true }>;
   /** Assigned driver identity; RLS lets the farmer read it for their booking. */
   fetchDriverIdentity(driverId: string): Promise<DriverIdentity | null>;
@@ -115,7 +124,7 @@ export interface VahanaXServices {
   /** RC/licence/insurance paths + review status (null before migration 0008). */
   driverDocuments(): Promise<DriverDocumentState | null>;
   /** Upload one document image; status moves to pending review. */
-  uploadDriverDocument(type: DriverDocumentType, file: { uri: string; mimeType?: string | null }): Promise<DriverDocumentState>;
+  uploadDriverDocument(type: DriverDocumentType, file: { uri: string; mimeType?: string | null; expiryDate?: string | null }): Promise<DriverDocumentState>;
   /** Save this device's Expo push token (push_tokens, migration 0010).
    *  Never throws: missing table/permission must not break the app. */
   registerPushToken(input: { token: string; platform?: string; language: Language }): Promise<{ ok: true }>;
@@ -164,6 +173,8 @@ export function createMockServices(role: AppRole): VahanaXServices {
     async signOut() { /* mock: nothing to clear */ },
     async hasSession() { return false; },
 async profile() { return mockProfile; },
+    async rateConfig() { return DEFAULT_RATE_CONFIG; },
+    async deleteAccount() { mockProfile = { name: null, phone: null }; bookings = []; return { ok: true }; },
     async saveProfile(input) { await delay(200); mockProfile = { name: input.name.trim(), phone: input.phone ?? mockProfile.phone }; return { ok: true }; },
     async searchPlaces(query) {
       await delay(150);
@@ -222,7 +233,7 @@ async profile() { return mockProfile; },
     async fetchPartyProfile() { return null; },
     async driverState() {
       // Mock: registration not complete, so the approved demo flow shows it.
-      return { isOnline: false, documents: null, registrationComplete: false, name: null, vehicleType: null, vehicleNumber: null, activeBooking: null };
+      return { isOnline: false, documents: null, registrationComplete: false, rating: null, name: null, vehicleType: null, vehicleNumber: null, activeBooking: null };
     },
     async saveDriverRegistration() { await delay(200); return { ok: true }; },
     async driverDocuments() {
@@ -308,17 +319,24 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
   const DOC_COLUMNS =
     "rc_document_path, licence_document_path, insurance_document_path, " +
     "rc_document_status, licence_document_status, insurance_document_status, documents_status";
+  const DOC_COLUMNS_V2 = DOC_COLUMNS +
+    ", rc_expiry_date, licence_expiry_date, insurance_expiry_date, documents_reject_reason";
   const rowToDocuments = (r: Row): DriverDocumentState => ({
     status: (r.documents_status as DocumentStatus) ?? "not_uploaded",
+    rejectReason: r.documents_reject_reason ?? null,
     documents: {
-      rc: { path: r.rc_document_path ?? null, status: (r.rc_document_status as DocumentStatus) ?? "not_uploaded" },
-      licence: { path: r.licence_document_path ?? null, status: (r.licence_document_status as DocumentStatus) ?? "not_uploaded" },
-      insurance: { path: r.insurance_document_path ?? null, status: (r.insurance_document_status as DocumentStatus) ?? "not_uploaded" },
+      rc: { path: r.rc_document_path ?? null, status: (r.rc_document_status as DocumentStatus) ?? "not_uploaded", expiryDate: r.rc_expiry_date ?? null },
+      licence: { path: r.licence_document_path ?? null, status: (r.licence_document_status as DocumentStatus) ?? "not_uploaded", expiryDate: r.licence_expiry_date ?? null },
+      insurance: { path: r.insurance_document_path ?? null, status: (r.insurance_document_status as DocumentStatus) ?? "not_uploaded", expiryDate: r.insurance_expiry_date ?? null },
     },
   });
   const fetchDocuments = async (driverId: string): Promise<DriverDocumentState | null> => {
-    const { data, error } = await client.from("drivers")
-      .select(DOC_COLUMNS).eq("id", driverId).maybeSingle();
+    let { data, error } = await client.from("drivers")
+      .select(DOC_COLUMNS_V2).eq("id", driverId).maybeSingle();
+    if (error) { // migration 0012 not run yet: pre-expiry columns
+      ({ data, error } = await client.from("drivers")
+        .select(DOC_COLUMNS).eq("id", driverId).maybeSingle());
+    }
     if (error || !data) return null; // migration 0008 not run yet
     return rowToDocuments(data as Row);
   };
@@ -355,8 +373,45 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
     return (data?.type as VehicleType) ?? null;
   };
 
+  // Admin rates (rate_config id=1, public read). Cached per session;
+  // any failure keeps the approved defaults so booking never breaks.
+  let cachedRates: RateConfig | null = null;
+  const fetchRateConfig = async (): Promise<RateConfig> => {
+    if (cachedRates) return cachedRates;
+    try {
+      const { data, error } = await client.from("rate_config").select("*").eq("id", 1).maybeSingle();
+      if (error || !data) return DEFAULT_RATE_CONFIG;
+      const r = data as Row;
+      const vehicles = { ...DEFAULT_RATE_CONFIG.vehicles };
+      for (const t of Object.keys(vehicles) as VehicleType[]) {
+        const v = r.rates?.[t];
+        if (v) vehicles[t] = {
+          baseFare: Number(v.base ?? vehicles[t].baseFare),
+          perKm: Number(v.per_km ?? vehicles[t].perKm),
+          ...(v.per_hour != null ? { perHour: Number(v.per_hour) } : {}),
+        };
+      }
+      cachedRates = {
+        commissionPercent: r.commission_percent != null ? Number(r.commission_percent) : null,
+        loadingHelpFee: Number(r.loading_help_fee ?? DEFAULT_RATE_CONFIG.loadingHelpFee),
+        freeLoadingMins: Number(r.free_loading_mins ?? DEFAULT_RATE_CONFIG.freeLoadingMins),
+        launchDiscount: Number(r.launch_discount ?? DEFAULT_RATE_CONFIG.launchDiscount),
+        vehicles,
+      };
+      return cachedRates;
+    } catch { return DEFAULT_RATE_CONFIG; }
+  };
+
   const services: VahanaXServices = {
     mode: "supabase",
+    async rateConfig() { return fetchRateConfig(); },
+    async deleteAccount() {
+      await requireUserId();
+      const { error } = await client.rpc("delete_my_account");
+      throwIf(error);
+      await client.auth.signOut().catch(() => undefined);
+      return { ok: true };
+    },
     async sendOtp(phone) {
       const { error } = await client.auth.signInWithOtp({ phone: toE164India(phone) });
       throwIf(error);
@@ -388,8 +443,14 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       const { data } = await client.auth.getUser();
       const user = data.user;
       if (!user) return { name: null, phone: null };
-      const { data: row } = await client.from("profiles").select("full_name, phone").eq("id", user.id).maybeSingle();
-      return { name: row?.full_name ?? null, phone: row?.phone ?? user.phone ?? null };
+      let { data: row, error } = await client.from("profiles")
+        .select("full_name, phone, rating, rating_count").eq("id", user.id).maybeSingle();
+      if (error) { // migration 0012 not run yet
+        ({ data: row } = await client.from("profiles").select("full_name, phone").eq("id", user.id).maybeSingle());
+      }
+      const r = row as Row | null;
+      return { name: r?.full_name ?? null, phone: r?.phone ?? user.phone ?? null,
+        rating: r?.rating != null ? Number(r.rating) : null, ratingCount: r?.rating_count ?? 0 };
     },
     async saveProfile(input) {
       const userId = await requireUserId();
@@ -408,8 +469,9 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
     async createBooking(input) {
       const farmerId = await requireUserId();
       const distanceKm = placeDistanceKm(input.pickup, input.drop);
+      const rates = await fetchRateConfig();
       const fare = estimateFare(input.vehicleType, distanceKm, {
-        loadingHelp: input.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount,
+        loadingHelp: input.loadingHelp, discount: rates.launchDiscount, config: rates,
       });
       const payload: Row = {
         farmer_id: farmerId,
@@ -545,6 +607,7 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         if (docs && docs.status !== "approved") {
           throw new Error("DOCUMENTS_NOT_APPROVED");
         }
+        if (hasExpiredDocument(docs)) throw new Error("DOCUMENT_EXPIRED");
       }
       const { error } = await client.from("drivers")
         .upsert({ id: driverId, is_online: isOnline }, { onConflict: "id" });
@@ -671,11 +734,13 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
     async rateBooking(bookingId, stars) {
       const fromUser = await requireUserId();
       const { data: booking, error: bookingError } = await client.from("bookings")
-        .select("driver_id").eq("id", bookingId).maybeSingle();
+        .select("farmer_id, driver_id").eq("id", bookingId).maybeSingle();
       throwIf(bookingError);
       if (!booking?.driver_id) throw new Error("No driver assigned to this booking yet.");
+      // Farmer rates driver; driver rates farmer. Average updates by trigger.
+      const toUser = fromUser === booking.farmer_id ? booking.driver_id : booking.farmer_id;
       const { error } = await client.from("ratings").upsert(
-        { booking_id: bookingId, from_user: fromUser, to_user: booking.driver_id, stars },
+        { booking_id: bookingId, from_user: fromUser, to_user: toUser, stars },
         { onConflict: "booking_id,from_user" });
       throwIf(error);
       return { ok: true };
@@ -706,7 +771,7 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       const driverId = await requireUserId();
       const [profile, driver, vehicle, active, documents] = await Promise.all([
         client.from("profiles").select("full_name").eq("id", driverId).maybeSingle(),
-        client.from("drivers").select("is_online").eq("id", driverId).maybeSingle(),
+        client.from("drivers").select("is_online, rating").eq("id", driverId).maybeSingle(),
         client.from("vehicles").select("type, registration_number")
           .eq("driver_id", driverId).eq("is_active", true).limit(1).maybeSingle(),
         client.from("bookings").select("*").eq("driver_id", driverId)
@@ -717,8 +782,10 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       const name = profile.data?.full_name ?? null;
       const vehicleNumber = vehicle.data?.registration_number ?? null;
       return {
-        isOnline: Boolean(driver.data?.is_online) && (!documents || documents.status === "approved"),
+        isOnline: Boolean(driver.data?.is_online) && (!documents || documents.status === "approved")
+          && !hasExpiredDocument(documents),
         documents,
+        rating: driver.data?.rating != null ? Number(driver.data.rating) : null,
         registrationComplete: Boolean(name?.trim() && vehicleNumber?.trim()),
         name,
         vehicleType: (vehicle.data?.type as VehicleType) ?? null,
@@ -768,14 +835,24 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       const before = await fetchDocuments(driverId);
       const allUploaded = (["rc", "licence", "insurance"] as DriverDocumentType[])
         .every(t => t === type || before?.documents[t].path);
-      const { data, error } = await client.from("drivers").update({
+      const baseUpdate: Row = {
         [`${type}_document_path`]: path,
         [`${type}_document_status`]: "pending",
         // Overall: pending review once all three are in; re-upload after
         // approval/rejection also goes back to pending.
         documents_status: allUploaded ? "pending" : (before?.status === "approved" ? "pending" : before?.status ?? "not_uploaded"),
         is_online: false,
-      }).eq("id", driverId).select(DOC_COLUMNS).single();
+      };
+      let { data, error } = await client.from("drivers").update({
+        ...baseUpdate,
+        ...(file.expiryDate ? { [`${type}_expiry_date`]: file.expiryDate } : {}),
+        documents_reject_reason: null,
+      }).eq("id", driverId).select(DOC_COLUMNS_V2).single();
+      if (error && /expiry_date|reject_reason/.test(error.message)) {
+        // Migration 0012 not run yet.
+        ({ data, error } = await client.from("drivers").update(baseUpdate)
+          .eq("id", driverId).select(DOC_COLUMNS).single());
+      }
       if (error) {
         // Do not leave an orphaned file the profile does not point at.
         await client.storage.from("driver-documents").remove([path]).catch(() => undefined);
