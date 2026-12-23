@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { VEHICLES, colors, formatRupees, formatScheduledAt, weightLabel, type Booking, type DocumentStatus, type DriverDocumentState, type DriverDocumentType, type PartyProfile, type Place, type StringKey, type VehicleType } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, Chip, GhostButton, GradientFill, Icon, Label, Logo, MenuList, MockMap, Plate, PrimaryButton, RouteSummary, Stars, Toggle, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { TRIP_OTP, api } from "../services/mockApi";
+import { SupportTicketModal } from "../components/SupportTicketModal";
 
 const REAL = api.mode === "supabase";
 /** Farmer name/phone for an accepted booking (RLS booking-party read). */
@@ -721,6 +722,7 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
   const [docs, setDocs] = useDriverDocuments();
   const [realTrips, setRealTrips] = useState<Booking[]>([]);
   const [vehicleLabel, setVehicleLabel] = useState<string | null>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
   useEffect(() => {
     if (REAL) api.listBookings()
       .then(bs => setRealTrips(bs.filter(b => b.status === "delivered")))
@@ -771,7 +773,7 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
           { icon: "wallet", title: tr("walletBank"), sub: REAL ? tr("walletBankRealSub") : tr("walletBankSub"),
             onPress: REAL ? () => toast(tr("collectPaymentNote")) : soon(tr("walletBank")) },
           { icon: "help", title: tr("driverSupport"), sub: tr("driverSupportSub"),
-            onPress: REAL ? () => toast(tr("supportToastReal")) : soon(tr("driverSupport")) },
+            onPress: () => setSupportOpen(true) },
           { icon: "shield", title: tr("safety"), sub: tr("safetyDriverSub"),
             onPress: REAL ? () => toast(tr("safetyToastReal")) : soon(tr("safety")) },
         ]} />
@@ -783,6 +785,7 @@ export function DriverAccountScreen({ onLogout }: { onLogout: () => void }) {
         ) : null}
         <View style={{ marginTop: 18 }}><GhostButton label={tr("logout")} onPress={onLogout} /></View>
       </ScrollView>
+      <SupportTicketModal visible={supportOpen} title={tr("driverSupport")} onClose={() => setSupportOpen(false)} />
     </View>
   );
 }

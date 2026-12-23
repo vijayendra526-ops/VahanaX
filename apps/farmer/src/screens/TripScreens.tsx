@@ -3,6 +3,7 @@ import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, Vie
 import { colors, estimateFare, formatRupees, formatScheduledAt, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverIdentity, type DriverLocation, type StringKey } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { DEMO_DRIVER, TRIP_OTP, api } from "../services/mockApi";
+import { SupportTicketModal } from "../components/SupportTicketModal";
 
 // Real-mode data: bookings from Supabase. Mock mode never calls this
 // (screens keep the exact approved demo rows).
@@ -562,6 +563,7 @@ export function PaymentsScreen({ draft, setDraft }: any) {
 export function AccountScreen({ draft, go, onLogout }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang, setLang } = useLang();
   const [real, setReal] = useState<{ name: string | null; phone: string | null } | null>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
   const realBookings = useRealBookings();
   const savedReal = formatRupees((realBookings ?? []).filter(b => b.status === "delivered").reduce((sum, b) => sum + (b.fare.discount || 0), 0));
   useEffect(() => { api.profile().then(setReal).catch(() => undefined); }, []);
@@ -593,11 +595,12 @@ export function AccountScreen({ draft, go, onLogout }: any) {
             onPress: REAL ? () => toast(tr("savedLocationsToast", { pickup: draft?.pickup.name ?? "", drop: draft?.drop.name ?? "" })) : soon(tr("savedLocations")) },
           { icon: "wallet", title: tr("payments"), sub: tr("paymentsSub"), onPress: () => go("payments") },
           { icon: "doc", title: tr("invoices"), sub: tr("invoicesSub"), onPress: REAL ? () => go("bookings") : soon(tr("invoices")) },
-          { icon: "help", title: tr("support"), sub: tr("supportSub"), onPress: REAL ? () => toast(tr("supportToastReal")) : soon(tr("support")) },
+          { icon: "help", title: tr("support"), sub: tr("supportSub"), onPress: () => setSupportOpen(true) },
           { icon: "shield", title: tr("safety"), sub: tr("safetySub"), onPress: REAL ? () => toast(tr("safetyToastReal")) : soon(tr("safety")) },
         ]} />
         <View style={{ marginTop: 18 }}><GhostButton label={tr("logout")} onPress={onLogout} /></View>
       </ScrollView>
+      <SupportTicketModal visible={supportOpen} title={tr("support")} onClose={() => setSupportOpen(false)} />
     </View>
   );
 }

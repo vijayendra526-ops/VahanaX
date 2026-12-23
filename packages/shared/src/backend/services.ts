@@ -113,6 +113,8 @@ export interface VahanaXServices {
   registerPushToken(input: { token: string; platform?: string; language: Language }): Promise<{ ok: true }>;
   /** Remove this device's token (logout). Never throws. */
   unregisterPushToken(token: string): Promise<{ ok: true }>;
+  /** Support ticket -> support_tickets (migration 0009); admin lists them. */
+  createSupportTicket(input: { subject: string; message: string }): Promise<{ ok: true }>;
 }
 
 const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -208,6 +210,8 @@ async profile() { return mockProfile; },
     // Mock: no push backend; demo flow unchanged.
     async registerPushToken() { return { ok: true }; },
     async unregisterPushToken() { return { ok: true }; },
+    // Mock: no backend; screen shows the sent toast as demo feedback.
+    async createSupportTicket() { await delay(300); return { ok: true }; },
   };
 }
 
@@ -645,6 +649,17 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         await client.from("push_tokens").delete()
           .eq("token", token).eq("user_id", userId);
       } catch { /* logout must proceed regardless */ }
+      return { ok: true };
+    },
+    async createSupportTicket(input) {
+      const userId = await requireUserId();
+      const subject = input.subject.trim();
+      const message = input.message.trim();
+      if (!subject || !message) throw new Error("Subject and message are required.");
+      // RLS "own support tickets": user_id must be the signed-in user.
+      const { error } = await client.from("support_tickets")
+        .insert({ user_id: userId, subject, message });
+      throwIf(error);
       return { ok: true };
     },
   };
