@@ -48,3 +48,32 @@ export function isRequestVisibleNow(scheduledAt?: string | null, now = Date.now(
   if (Number.isNaN(t)) return true;
   return t <= now + 2 * 60 * 60 * 1000 && t >= now - 30 * 60 * 1000;
 }
+
+/** Book-now requests stay open 5 minutes; scheduled ones until 30 min
+ *  after pickup (same grace as the visibility window). */
+export const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
+export function requestExpiresAt(input: {
+  createdAt?: string | null; updatedAt?: string | null;
+  scheduledAt?: string | null; expiresAt?: string | null;
+}): string | undefined {
+  if (input.expiresAt) return input.expiresAt;
+  if (input.scheduledAt) {
+    const t = new Date(input.scheduledAt).getTime();
+    if (!Number.isNaN(t)) return new Date(t + 30 * 60 * 1000).toISOString();
+  }
+  // updated_at fallback: a driver-cancel re-open bumps updated_at, so the
+  // re-opened request gets a fresh window even before migration 0011.
+  const base = Math.max(
+    input.createdAt ? new Date(input.createdAt).getTime() : 0,
+    input.updatedAt ? new Date(input.updatedAt).getTime() : 0,
+  );
+  return base ? new Date(base + REQUEST_TIMEOUT_MS).toISOString() : undefined;
+}
+export function isRequestExpired(
+  b: { status?: string; createdAt?: string | null; scheduledAt?: string | null; expiresAt?: string | null },
+  now = Date.now(),
+): boolean {
+  if (b.status && b.status !== "requested") return b.status === "expired";
+  const exp = requestExpiresAt(b);
+  return exp ? new Date(exp).getTime() <= now : false;
+}

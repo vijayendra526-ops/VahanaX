@@ -15,7 +15,11 @@ export type PushEvent =
   /** Driver reached pickup (status loading) -> farmer. */
   | "driver_arrived"
   /** Trip delivered -> farmer. */
-  | "trip_completed";
+  | "trip_completed"
+  /** Driver cancelled; booking re-opened -> farmer. */
+  | "driver_cancelled"
+  /** Farmer cancelled after accept -> driver. */
+  | "farmer_cancelled";
 
 export interface PushCopy { title: string; body: string }
 
@@ -45,6 +49,10 @@ export function pushCopy(
         return { title: "Driver reached pickup", body: "Please share the pickup OTP with your driver to start the trip." };
       case "trip_completed":
         return { title: "Trip completed", body: [route, fare].filter(Boolean).join(" · ") || "Your goods have been delivered." };
+      case "driver_cancelled":
+        return { title: "Driver cancelled", body: "We are finding another driver for your booking." };
+      case "farmer_cancelled":
+        return { title: "Booking cancelled", body: "The farmer cancelled this booking." };
     }
   }
   switch (event) {
@@ -56,5 +64,9 @@ export function pushCopy(
       return { title: "డ్రైవర్ పికప్‌కు చేరుకున్నాడు", body: "ట్రిప్ మొదలుపెట్టడానికి పికప్ OTPని డ్రైవర్‌కు చెప్పండి." };
     case "trip_completed":
       return { title: "ట్రిప్ పూర్తయింది", body: [route, fare].filter(Boolean).join(" · ") || "మీ సరుకు చేరవేయబడింది." };
+    case "driver_cancelled":
+      return { title: "డ్రైవర్ రద్దు చేశాడు", body: "మీ బుకింగ్ కోసం మరో డ్రైవర్‌ను వెతుకుతున్నాం." };
+    case "farmer_cancelled":
+      return { title: "బుకింగ్ రద్దయింది", body: "రైతు ఈ బుకింగ్‌ను రద్దు చేశాడు." };
   }
 }

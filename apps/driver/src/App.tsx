@@ -226,6 +226,36 @@ function DriverApp() {
       return false;
     }
   };
+  const cancelTrip = async (reason?: string) => {
+    if (!supabase) { go("home"); return; }
+    try {
+      await api.driverCancelBooking(request.id, reason);
+      toast(tr("tripCancelledToast"));
+      setRequest(DEMO_REQUEST);
+      go("home");
+    } catch {
+      toast(tr("actionFailedToast"));
+    }
+  };
+  // Farmer cancels while driver is heading to pickup / on trip: tell the
+  // driver and return home instead of leaving a dead trip on screen.
+  useEffect(() => {
+    if (!supabase || (screen !== "pickup" && screen !== "trip")) return;
+    const check = (b: Booking) => {
+      if (b.id !== request.id) return;
+      if (b.status === "cancelled") {
+        toast(tr("farmerCancelledToast"));
+        setRequest(DEMO_REQUEST);
+        go("home");
+      }
+    };
+    const unsubscribe = api.subscribeBooking(request.id, check);
+    const poll = setInterval(() => {
+      api.listBookings().then(list => { const b = list.find(x => x.id === request.id); if (b) check(b); }).catch(() => undefined);
+    }, 8000);
+    return () => { unsubscribe(); clearInterval(poll); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabase, screen, request.id]);
   const completeTrip = async () => {
     if (!(await advanceTrip("delivered", "complete"))) setTripKey(k => k + 1);
   };
@@ -273,6 +303,7 @@ function DriverApp() {
         onAccept={() => respond(true)}
         onReject={() => respond(false)} />}
       {screen === "pickup" && <PickupScreen request={request} onArrived={arrivedAtPickup}
+        onCancelTrip={cancelTrip}
         onStartTrip={() => advanceTrip("on_the_way", "trip")} />}
       {screen === "trip" && <DriverTripScreen key={tripKey} request={request} onComplete={completeTrip} />}
       {screen === "complete" && <DriverCompleteScreen request={request} go={go} />}

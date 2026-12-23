@@ -374,7 +374,7 @@ function Meta({ label, value }: { label: string; value: string }) {
 }
 
 // ---------------- Pickup ----------------
-export function PickupScreen({ request, onArrived, onStartTrip }: { request: Booking; onArrived: () => Promise<boolean>; onStartTrip: () => Promise<boolean> }) {
+export function PickupScreen({ request, onArrived, onStartTrip, onCancelTrip }: { request: Booking; onArrived: () => Promise<boolean>; onStartTrip: () => Promise<boolean>; onCancelTrip?: (reason?: string) => Promise<void> }) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const farmer = useFarmerProfile(request.farmerId);
   const [arrived, setArrived] = useState(request.status === "loading");
@@ -489,6 +489,19 @@ export function PickupScreen({ request, onArrived, onStartTrip }: { request: Boo
                 onPress={async () => { if (await onArrived()) { setArrived(true); toast(tr("arrivedToast")); } }} />
             </View>
           )}
+          {REAL && onCancelTrip ? (
+            <View style={{ marginTop: 12 }}>
+              <GhostButton label={tr("cancelTrip")} onPress={() => Alert.alert(
+                tr("cancelConfirmTitle"), tr("driverCancelConfirmBody"),
+                [
+                  { text: tr("keepBooking"), style: "cancel" },
+                  { text: tr("cancelReasonVehicle"), onPress: () => void onCancelTrip("vehicle_problem") },
+                  { text: tr("cancelReasonCannotReach"), onPress: () => void onCancelTrip("cannot_reach") },
+                  { text: tr("cancelReasonOther"), onPress: () => void onCancelTrip("other") },
+                ],
+              )} />
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -595,6 +608,8 @@ export function DriverTripScreen({ request, onComplete }: { request: Booking; on
 export function DriverCompleteScreen({ request, go }: { request: Booking; go: (s: any) => void }) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const [stars, setStars] = useState(5);
+  const [paid, setPaid] = useState(request.paymentStatus === "paid");
+  const [payBusy, setPayBusy] = useState(false);
   const tripFare = request.fare.total;
   const earn = REAL ? tripFare : driverEarnings(tripFare);
   return (
@@ -621,6 +636,24 @@ export function DriverCompleteScreen({ request, go }: { request: Booking; go: (s
           : tr(request.paymentMethod === "upi" ? "paidUpiWallet" : "paidCash")}</Text>
       </ScrollView>
       <View style={styles.footer}>
+        {REAL ? (<>
+          <PrimaryButton
+            label={paid ? tr("paymentAlreadyReceived") : tr(request.paymentMethod === "upi" ? "confirmUpiReceived" : "confirmCashReceived")}
+            disabled={paid || payBusy}
+            onPress={async () => {
+              setPayBusy(true);
+              try {
+                await api.confirmPaymentReceived(request.id);
+                setPaid(true);
+                toast(tr("paymentConfirmedToast"));
+              } catch {
+                toast(tr("actionFailedToast"));
+              } finally {
+                setPayBusy(false);
+              }
+            }} />
+          <View style={{ height: 10 }} />
+        </>) : null}
         <GhostButton label={tr("viewEarnings")} onPress={() => go("earnings")} />
         <View style={{ height: 10 }} />
         <PrimaryButton label={tr("readyNext")} onPress={() => { toast(tr("readyNextToast")); go("home"); }} />

@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEMO_PLACES, VEHICLES } from "../catalog";
 import { DEFAULT_RATE_CONFIG, estimateFare } from "../pricing";
 import { placeDistanceKm } from "../catalog";
-import { isRequestVisibleNow } from "../schedule";
+import { isRequestExpired, isRequestVisibleNow, requestExpiresAt } from "../schedule";
 import type {
   Booking, BookingStatus, DocumentStatus, DriverDocumentState, DriverDocumentType,
   DriverLocation, GoodsType, Language, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
@@ -78,7 +78,15 @@ export interface VahanaXServices {
   // Farmer bookings
   createBooking(input: CreateBookingInput): Promise<Booking>;
   listBookings(): Promise<Booking[]>;
-  cancelBooking(id: string): Promise<{ ok: true }>;
+  /** Farmer cancel (before trip start); notifies the assigned driver. */
+  cancelBooking(id: string, reason?: string): Promise<{ ok: true }>;
+  /** Driver cancel after accept: booking re-opens to other matching drivers. */
+  driverCancelBooking(id: string, reason?: string): Promise<{ ok: true }>;
+  /** No driver in time: open request expires. expired=false if a driver
+   *  accepted in the meantime. */
+  expireBooking(id: string): Promise<{ ok: true; expired: boolean }>;
+  /** Driver confirms cash/UPI fare received after delivery. */
+  confirmPaymentReceived(id: string): Promise<{ ok: true }>;
   updateBookingStatus(id: string, status: BookingStatus): Promise<{ ok: true; status: BookingStatus }>;
   subscribeBooking(id: string, onChange: (b: Booking) => void): Unsubscribe;
   // Driver
@@ -138,7 +146,7 @@ export function createMockServices(role: AppRole): VahanaXServices {
       pickup, drop, goodsType: "paddy", weightKg: 1000, vehicleType: "mini_truck",
       fare: estimateFare("mini_truck", placeDistanceKm(pickup, drop), { loadingHelp: true }),
       status: "requested",
-        pickupOtp: String(Math.floor(1000 + Math.random() * 9000)), paymentMethod: "upi", loadingHelp: true, when: "now",
+        pickupOtp: String(Math.floor(1000 + Math.random() * 9000)), paymentMethod: "upi", paymentStatus: "pending", loadingHelp: true, when: "now",
       createdAt: new Date().toISOString(),
     };
   };
@@ -170,14 +178,34 @@ async profile() { return mockProfile; },
         fare: estimateFare(input.vehicleType, distanceKm, {
           loadingHelp: input.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount,
         }),
-        status: "requested",
+        status: "requested", paymentStatus: "pending",
         pickupOtp: String(Math.floor(1000 + Math.random() * 9000)), createdAt: new Date().toISOString(),
+        expiresAt: requestExpiresAt({ createdAt: new Date().toISOString(), scheduledAt: input.scheduledAt }),
       };
       bookings = [booking, ...bookings];
       return booking;
     },
     async listBookings() { await delay(200); return bookings; },
-    async cancelBooking(id) { setStatus(id, "cancelled"); return { ok: true }; },
+    async cancelBooking(id, reason) {
+      bookings = bookings.map(b => b.id === id ? { ...b, status: "cancelled" as BookingStatus, cancelledBy: "farmer" as const, cancelReason: reason } : b);
+      return { ok: true };
+    },
+    async driverCancelBooking(id, reason) {
+      bookings = bookings.map(b => b.id === id ? { ...b, status: "requested" as BookingStatus, driverId: undefined,
+        pickupOtp: String(Math.floor(1000 + Math.random() * 9000)),
+        expiresAt: requestExpiresAt({ createdAt: new Date().toISOString(), scheduledAt: b.scheduledAt }),
+        cancelledBy: "driver" as const, cancelReason: reason } : b);
+      return { ok: true };
+    },
+    async expireBooking(id) {
+      let expired = false;
+      bookings = bookings.map(b => { if (b.id === id && b.status === "requested") { expired = true; return { ...b, status: "expired" as BookingStatus }; } return b; });
+      return { ok: true, expired };
+    },
+    async confirmPaymentReceived(id) {
+      bookings = bookings.map(b => b.id === id ? { ...b, paymentStatus: "paid" as const } : b);
+      return { ok: true };
+    },
     async updateBookingStatus(id, status) { setStatus(id, status); return { ok: true, status }; },
     subscribeBooking() { return () => undefined; }, // mock timers in screens drive the demo
     async setOnline(isOnline) { await delay(200); return { ok: true, isOnline }; },
@@ -252,6 +280,10 @@ export function bookingRowToBooking(r: Row): Booking {
     },
     status: r.status,
     paymentMethod: r.payment_method,
+    paymentStatus: r.payment_status ?? "pending",
+    expiresAt: requestExpiresAt({ createdAt: r.created_at, updatedAt: r.updated_at, scheduledAt: r.scheduled_at, expiresAt: r.expires_at }),
+    cancelledBy: r.cancelled_by_role ?? undefined,
+    cancelReason: r.cancel_reason ?? undefined,
     loadingHelp: Boolean(r.loading_help),
     when: r.when_type ?? "now",
     createdAt: r.created_at,
@@ -300,6 +332,27 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
   const notifyBookingEvent = (bookingId: string, event: PushEvent): void => {
     void client.functions.invoke("send-push", { body: { bookingId, event } })
       .catch(() => undefined);
+  };
+
+  /** Migration 0011 columns may not exist yet: retry once without them so
+   *  cancel/expiry/payment keep working before it is run live. */
+  const NEW_COLUMNS = /expires_at|cancelled_by_role|cancelled_at|cancel_reason|payment_received/;
+  const updateWithFallback = async (
+    full: Row, fallback: Row,
+    guard: (q: any) => any,
+  ): Promise<Row | null> => {
+    let { data, error } = await guard(client.from("bookings").update(full)).select().maybeSingle();
+    if (error && NEW_COLUMNS.test(error.message)) {
+      ({ data, error } = await guard(client.from("bookings").update(fallback)).select().maybeSingle());
+    }
+    throwIf(error);
+    return (data as Row) ?? null;
+  };
+  /** This driver's registered vehicle type (request matching). */
+  const myVehicleType = async (driverId: string): Promise<VehicleType | null> => {
+    const { data } = await client.from("vehicles").select("type")
+      .eq("driver_id", driverId).eq("is_active", true).limit(1).maybeSingle();
+    return (data?.type as VehicleType) ?? null;
   };
 
   const services: VahanaXServices = {
@@ -358,7 +411,7 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       const fare = estimateFare(input.vehicleType, distanceKm, {
         loadingHelp: input.loadingHelp, discount: DEFAULT_RATE_CONFIG.launchDiscount,
       });
-      const { data, error } = await client.from("bookings").insert({
+      const payload: Row = {
         farmer_id: farmerId,
         service_type: input.serviceType,
         pickup_place_id: input.pickup.id, pickup_name: input.pickup.name,
@@ -378,7 +431,13 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         ...(input.when === "scheduled" && input.scheduledAt ? { scheduled_at: input.scheduledAt } : {}),
         status: "requested",
         pickup_otp: String(Math.floor(1000 + Math.random() * 9000)),
-      }).select().single();
+        expires_at: requestExpiresAt({ createdAt: new Date().toISOString(), scheduledAt: input.scheduledAt }),
+      };
+      let { data, error } = await client.from("bookings").insert(payload).select().single();
+      if (error && NEW_COLUMNS.test(error.message)) {
+        const { expires_at: _drop, ...rest } = payload;
+        ({ data, error } = await client.from("bookings").insert(rest).select().single());
+      }
       throwIf(error);
       const booking = bookingRowToBooking(data as Row);
       // Push online drivers, unless scheduled beyond the 2h window (they
@@ -393,12 +452,71 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       const { data, error } = await client.from("bookings")
         .select("*").order("created_at", { ascending: false }).limit(50);
       throwIf(error);
-      return (data as Row[]).map(bookingRowToBooking);
+      const list = (data as Row[]).map(bookingRowToBooking);
+      if (role === "farmer") {
+        // Clean up stale open requests so admin/drivers stop seeing them.
+        for (const b of list) {
+          if (b.status === "requested" && isRequestExpired(b)) {
+            b.status = "expired";
+            void services.expireBooking(b.id).catch(() => undefined);
+          }
+        }
+      }
+      return list;
     },
-    async cancelBooking(id) {
-      const { error } = await client.from("bookings")
-        .update({ status: "cancelled" }).eq("id", id);
-      throwIf(error);
+    async cancelBooking(id, reason) {
+      const farmerId = await requireUserId();
+      const row = await updateWithFallback(
+        { status: "cancelled", cancelled_by_role: "farmer", cancelled_at: new Date().toISOString(), cancel_reason: reason ?? null },
+        { status: "cancelled" },
+        q => q.eq("id", id).eq("farmer_id", farmerId)
+          .in("status", ["requested", "accepted", "arriving_pickup", "loading"]),
+      );
+      if (!row) throw new Error("This booking can no longer be cancelled.");
+      if (row.driver_id) notifyBookingEvent(id, "farmer_cancelled");
+      return { ok: true };
+    },
+    async driverCancelBooking(id, reason) {
+      const driverId = await requireUserId();
+      // Never offer it back to the cancelling driver.
+      await client.from("booking_rejections")
+        .upsert({ booking_id: id, driver_id: driverId }, { onConflict: "booking_id,driver_id" });
+      const { data: current } = await client.from("bookings")
+        .select("scheduled_at").eq("id", id).maybeSingle();
+      const row = await updateWithFallback(
+        { status: "requested", driver_id: null,
+          pickup_otp: String(Math.floor(1000 + Math.random() * 9000)),
+          // Fresh expiry window, atomically with the re-open.
+          expires_at: requestExpiresAt({ createdAt: new Date().toISOString(), scheduledAt: current?.scheduled_at }),
+          cancelled_by_role: "driver", cancelled_at: new Date().toISOString(), cancel_reason: reason ?? null },
+        { status: "requested", driver_id: null,
+          pickup_otp: String(Math.floor(1000 + Math.random() * 9000)) },
+        q => q.eq("id", id).eq("driver_id", driverId)
+          .in("status", ["accepted", "arriving_pickup", "loading"]),
+      );
+      if (!row) throw new Error("This trip can no longer be cancelled.");
+      notifyBookingEvent(id, "driver_cancelled");
+      if (isRequestVisibleNow(row.scheduled_at)) notifyBookingEvent(id, "new_request");
+      return { ok: true };
+    },
+    async expireBooking(id) {
+      const farmerId = await requireUserId();
+      const { data, error } = await client.from("bookings")
+        .update({ status: "expired" }).eq("id", id).eq("farmer_id", farmerId)
+        .eq("status", "requested").select().maybeSingle();
+      // Enum value arrives with migration 0011; before that the request is
+      // still hidden from drivers by the expiry filter.
+      if (error) return { ok: true, expired: true };
+      return { ok: true, expired: Boolean(data) };
+    },
+    async confirmPaymentReceived(id) {
+      const driverId = await requireUserId();
+      const row = await updateWithFallback(
+        { payment_status: "paid", payment_received_at: new Date().toISOString(), payment_received_by: driverId },
+        { payment_status: "paid" },
+        q => q.eq("id", id).eq("driver_id", driverId).eq("status", "delivered"),
+      );
+      if (!row) throw new Error("Payment can be confirmed after delivery.");
       return { ok: true };
     },
     async updateBookingStatus(id, status) {
@@ -434,19 +552,42 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       return { ok: true, isOnline };
     },
     async incomingRequest() {
-      // Oldest unassigned request RLS lets this driver see (see SQL policy).
+      // Only requests matching this driver's registered vehicle type,
+      // still inside their expiry + scheduled-visibility windows.
+      const driverId = await requireUserId();
+      const vehicleType = await myVehicleType(driverId);
+      if (!vehicleType) return null;
       const { data, error } = await client.from("bookings").select("*")
-        .eq("status", "requested").is("driver_id", null)
+        .eq("status", "requested").is("driver_id", null).eq("vehicle_type", vehicleType)
         .order("created_at", { ascending: true }).limit(20);
       throwIf(error);
-      const visible = ((data ?? []) as Row[]).find(r => isRequestVisibleNow(r.scheduled_at));
-      return visible ? bookingRowToBooking(visible) : null;
+      const visible = ((data ?? []) as Row[])
+        .map(bookingRowToBooking)
+        .find(b => isRequestVisibleNow(b.scheduledAt) && !isRequestExpired(b));
+      return visible ?? null;
     },
     subscribeIncomingRequests(onRequest) {
+      let vehicleType: VehicleType | null = null;
+      void requireUserId().then(myVehicleType).then(v => { vehicleType = v; }).catch(() => undefined);
+      const handle = (row: Row) => {
+        const b = bookingRowToBooking(row);
+        if (b.status !== "requested" || b.driverId) return;
+        if (vehicleType && b.vehicleType !== vehicleType) return;
+        if (!vehicleType) {
+          // Vehicle type not loaded yet: verify before showing.
+          void services.incomingRequest().then(found => { if (found) onRequest(found); }).catch(() => undefined);
+          return;
+        }
+        if (isRequestVisibleNow(b.scheduledAt) && !isRequestExpired(b)) onRequest(b);
+      };
       const channel = client.channel("incoming-requests")
         .on("postgres_changes",
           { event: "INSERT", schema: "public", table: "bookings", filter: "status=eq.requested" },
-          payload => { const b = bookingRowToBooking(payload.new as Row); if (isRequestVisibleNow(b.scheduledAt)) onRequest(b); })
+          payload => handle(payload.new as Row))
+        // Driver-cancel re-open arrives as an UPDATE back to requested.
+        .on("postgres_changes",
+          { event: "UPDATE", schema: "public", table: "bookings", filter: "status=eq.requested" },
+          payload => handle(payload.new as Row))
         .subscribe();
       return () => { void client.removeChannel(channel); };
     },
@@ -458,10 +599,22 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         throwIf(error);
         return { ok: true, accept };
       }
-      // Race-safe accept: only succeeds while still unassigned.
+      const vehicleType = await myVehicleType(driverId);
+      if (!vehicleType) throw new Error("Register your vehicle first.");
+      const { data: open } = await client.from("bookings").select("*").eq("id", id).maybeSingle();
+      if (!open || open.status !== "requested" || open.driver_id) {
+        throw new Error("This request was already taken by another driver.");
+      }
+      if (open.vehicle_type !== vehicleType) throw new Error("This request is for a different vehicle type.");
+      if (isRequestExpired(bookingRowToBooking(open as Row))) {
+        throw new Error("This request has expired.");
+      }
+      // Race-safe accept: only succeeds while still unassigned, unexpired
+      // and matching this driver's vehicle type.
       const { data, error } = await client.from("bookings")
         .update({ driver_id: driverId, status: "accepted" })
         .eq("id", id).is("driver_id", null).eq("status", "requested")
+        .eq("vehicle_type", vehicleType)
         .select().maybeSingle();
       throwIf(error);
       if (!data) throw new Error("This request was already taken by another driver.");

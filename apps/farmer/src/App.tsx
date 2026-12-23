@@ -106,6 +106,23 @@ function FarmerApp() {
       busyRef.current = false;
     }
   };
+  const cancelAssigned = async (reason?: string) => {
+    if (!booking) return;
+    try {
+      await api.cancelBooking(booking.id, reason);
+      toast(tr("bookingCancelledToast"));
+      setBooking(null);
+      go("home");
+    } catch {
+      toast(tr("actionFailedToast"));
+    }
+  };
+  const driverCancelled = (b: Booking) => {
+    toast(tr("driverCancelledToast"));
+    setBooking(b);
+    go("finding");
+  };
+  const bookingEnded = () => { setBooking(null); go("bookings"); };
   const cancelFinding = async () => {
     if (api.mode === "supabase" && booking) {
       try {
@@ -137,8 +154,8 @@ function FarmerApp() {
       go("tracking");
     } else if (b.status === "delivered") {
       go("complete");
-    } else if (b.status === "cancelled") {
-      toast(tr("status_cancelled"));
+    } else if (b.status === "cancelled" || b.status === "expired") {
+      toast(tr(b.status === "expired" ? "status_expired" : "status_cancelled"));
     } else {
       go("assigned"); // accepted / arriving_pickup / loading
     }
@@ -187,9 +204,13 @@ function FarmerApp() {
       {screen === "review" && <ReviewScreen draft={draft} setDraft={setDraft} go={go} back={() => go("vehicle")} onBook={book} />}
       {screen === "finding" && <FindingScreen draft={draft} booking={booking}
         onCancel={cancelFinding}
+        onRetry={() => { setBooking(null); void book(); }}
+        onHome={() => { setBooking(null); go("home"); }}
         onFound={(b?: Booking) => { if (b) setBooking(b); go("assigned"); }} />}
-      {screen === "assigned" && <AssignedScreen draft={draft} booking={booking} go={go} />}
-      {screen === "tracking" && <TrackingScreen draft={draft} booking={booking} go={go} />}
+      {screen === "assigned" && <AssignedScreen draft={draft} booking={booking} go={go}
+        onCancelBooking={cancelAssigned} onDriverCancelled={driverCancelled} onEnded={bookingEnded} />}
+      {screen === "tracking" && <TrackingScreen draft={draft} booking={booking} go={go}
+        onCancelBooking={cancelAssigned} onDriverCancelled={driverCancelled} onEnded={bookingEnded} />}
       {screen === "complete" && <CompleteScreen draft={draft} booking={booking} go={go} />}
       {screen === "bookings" && <BookingsScreen draft={draft} go={go} onOpenBooking={openBooking} />}
       {screen === "wallet" && <WalletScreen go={go} />}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { colors, estimateFare, formatRupees, formatScheduledAt, placeDistanceKm, weightLabel, DEFAULT_RATE_CONFIG, type Booking, type DriverIdentity, type DriverLocation, type StringKey } from "@vahanax/shared";
 import { AppHead, Avatar, BillRow, Card, GhostButton, GradientFill, Icon, MenuList, MockMap, Plate, PrimaryButton, Stars, shadows, useF, useLang, useT, useToast } from "../components/ui";
 import { DEMO_DRIVER, TRIP_OTP, api } from "../services/mockApi";
@@ -71,10 +71,11 @@ function EmptyCard({ title, sub }: { title: string; sub: string }) {
 // delivered). Realtime subscription plus a slow poll as a safety net in
 // case an update is missed; after 60s with no driver we say so and keep
 // waiting — never fake-found. Cancel goes through api.cancelBooking in App.
-export function FindingScreen({ draft, booking, onCancel, onFound }: any) {
+export function FindingScreen({ draft, booking, onCancel, onFound, onRetry, onHome }: any) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const pulse = useRef(new Animated.Value(0)).current;
   const foundRef = useRef(false);
+  const [expired, setExpired] = useState(false);
   useEffect(() => {
     const loop = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1800, easing: Easing.out(Easing.ease), useNativeDriver: true }));
     loop.start();
@@ -92,8 +93,11 @@ export function FindingScreen({ draft, booking, onCancel, onFound }: any) {
       if (!b || b.id !== booking.id || foundRef.current) return;
       if (b.status === "cancelled") {
         foundRef.current = true;
-        toast(tr("actionFailedToast"));
-        onCancel();
+        toast(tr("bookingCancelledToast"));
+        onHome?.();
+      } else if (b.status === "expired") {
+        foundRef.current = true;
+        setExpired(true);
       } else if (b.status !== "requested") {
         found(b);
       }
@@ -108,7 +112,15 @@ export function FindingScreen({ draft, booking, onCancel, onFound }: any) {
     const slow = setTimeout(() => {
       if (!foundRef.current) toast(tr("stillFindingDriver"));
     }, 60000);
-    return () => { loop.stop(); unsubscribe(); clearInterval(poll); clearTimeout(slow); };
+    // No-driver timeout: expire the open request and tell the farmer.
+    const expiresAt = booking.expiresAt ? new Date(booking.expiresAt).getTime() : 0;
+    const expiry = expiresAt ? setTimeout(() => {
+      if (foundRef.current) return;
+      void api.expireBooking(booking.id)
+        .then(r => { if (r.expired && !foundRef.current) { foundRef.current = true; setExpired(true); } })
+        .catch(() => undefined);
+    }, Math.max(0, expiresAt - Date.now())) : undefined;
+    return () => { loop.stop(); unsubscribe(); clearInterval(poll); clearTimeout(slow); if (expiry) clearTimeout(expiry); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const ring = (delay: number) => (
@@ -117,6 +129,19 @@ export function FindingScreen({ draft, booking, onCancel, onFound }: any) {
       transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5 + delay, 1 + delay] }) }],
     }]} />
   );
+  if (expired) {
+    return (
+      <View style={styles.finding}>
+        <View style={styles.successRing}><Icon name="clock" size={40} color={colors.amber} strokeWidth={2.4} /></View>
+        <Text style={[styles.findTitle, f(800)]}>{tr("noDriverTitle")}</Text>
+        <Text style={[styles.findSub, f(600)]}>{tr("noDriverSub")}</Text>
+        <View style={{ width: "100%", maxWidth: 300, gap: 10, marginTop: 18 }}>
+          <PrimaryButton label={tr("tryAgain")} onPress={onRetry} />
+          <GhostButton label={tr("goHome")} onPress={onHome} />
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.finding}>
       <View style={styles.radar}>
@@ -147,7 +172,24 @@ function BounceDot({ delay }: { delay: number }) {
 }
 
 // ---------------- Driver assigned (farmer) ----------------
-export function AssignedScreen({ draft, booking, go }: any) {
+export function AssignedScreen({ draft, booking, go, onCancelBooking, onDriverCancelled, onEnded }: any) {
+  const endedRef = useRef(false);
+  useEffect(() => {
+    if (!REAL || !booking) return;
+    const check = (b: Booking) => {
+      if (b.id !== booking.id || endedRef.current) return;
+      if (b.status === "requested") { endedRef.current = true; onDriverCancelled?.(b); }
+      else if (b.status === "cancelled" || b.status === "expired") { endedRef.current = true; onEnded?.(b); }
+      else if (b.status === "on_the_way") go("tracking");
+      else if (b.status === "delivered") go("complete");
+    };
+    const unsubscribe = api.subscribeBooking(booking.id, check);
+    const poll = setInterval(() => {
+      api.listBookings().then(list => { const b = list.find(x => x.id === booking.id); if (b) check(b); }).catch(() => undefined);
+    }, 8000);
+    return () => { unsubscribe(); clearInterval(poll); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const tr = useT(); const f = useF(); const toast = useToast();
   const driverLoc = useDriverLocation(booking?.driverId);
   const identity = useDriverIdentity(booking?.driverId);
@@ -215,13 +257,25 @@ export function AssignedScreen({ draft, booking, go }: any) {
           </Card>
         </View>
       </ScrollView>
+      {REAL && onCancelBooking ? (
+        <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
+          <GhostButton label={tr("cancelBooking")} onPress={() => Alert.alert(
+            tr("cancelConfirmTitle"), tr("cancelConfirmBody"),
+            [
+              { text: tr("keepBooking"), style: "cancel" },
+              { text: tr("cancelReasonChangedPlan"), onPress: () => void onCancelBooking("changed_plan") },
+              { text: tr("cancelReasonOther"), onPress: () => void onCancelBooking("other") },
+            ],
+          )} />
+        </View>
+      ) : null}
       <View style={styles.footer}><PrimaryButton label={tr("viewTracking")} onPress={() => go("tracking")} /></View>
     </View>
   );
 }
 
 // ---------------- Live tracking (farmer) ----------------
-export function TrackingScreen({ draft, booking, go }: any) {
+export function TrackingScreen({ draft, booking, go, onCancelBooking, onDriverCancelled, onEnded }: any) {
   const tr = useT(); const f = useF(); const toast = useToast();
   const [progress, setProgress] = useState(8);
   const [realStatus, setRealStatus] = useState<string | null>(booking?.status ?? null);
@@ -241,7 +295,12 @@ export function TrackingScreen({ draft, booking, go }: any) {
   useEffect(() => {
     if (!REAL || !booking) return;
     const byStatus: Record<string, number> = { requested: 5, accepted: 15, arriving_pickup: 30, loading: 45, on_the_way: 70, delivered: 100, cancelled: 0 };
-    const apply = (b: Booking) => { if (b.id === booking.id) { setRealStatus(b.status); setDriverId(b.driverId); setProgress(byStatus[b.status] ?? 5); } };
+    const apply = (b: Booking) => {
+      if (b.id !== booking.id) return;
+      if (b.status === "requested") { onDriverCancelled?.(b); return; }
+      if (b.status === "cancelled" || b.status === "expired") { onEnded?.(b); return; }
+      setRealStatus(b.status); setDriverId(b.driverId); setProgress(byStatus[b.status] ?? 5);
+    };
     apply(booking);
     const unsubscribe = api.subscribeBooking(booking.id, apply);
     const poll = setInterval(() => {
@@ -327,6 +386,17 @@ export function TrackingScreen({ draft, booking, go }: any) {
               <Icon name="ff" size={18} color={colors.ink} /><Text style={[styles.msgText, f(800)]}>{tr("fastForward")}</Text>
             </Pressable>}
           </View>
+          {REAL && onCancelBooking && realStatus !== "on_the_way" && realStatus !== "delivered" ? (
+            <View style={{ marginTop: 12 }}>
+              <GhostButton label={tr("cancelBooking")} onPress={() => Alert.alert(
+                tr("cancelConfirmTitle"), tr("cancelConfirmBody"),
+                [
+                  { text: tr("keepBooking"), style: "cancel" },
+                  { text: tr("yesCancel"), style: "destructive", onPress: () => void onCancelBooking("other") },
+                ],
+              )} />
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>
@@ -338,6 +408,17 @@ export function CompleteScreen({ draft, booking, go }: any) {
   const tr = useT(); const f = useF(); const toast = useToast(); const { lang } = useLang();
   const [stars, setStars] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState<string | undefined>(booking?.paymentStatus);
+  useEffect(() => {
+    if (!REAL || !booking?.id) return;
+    const apply = (b: Booking) => { if (b.id === booking.id) setPaymentStatus(b.paymentStatus); };
+    const unsubscribe = api.subscribeBooking(booking.id, apply);
+    const poll = setInterval(() => {
+      api.listBookings().then(list => { const b = list.find(x => x.id === booking.id); if (b) apply(b); }).catch(() => undefined);
+    }, 8000);
+    return () => { unsubscribe(); clearInterval(poll); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const pickup = booking?.pickup ?? draft.pickup;
   const drop = booking?.drop ?? draft.drop;
   const goodsType = booking?.goodsType ?? draft.goodsType;
@@ -376,6 +457,7 @@ export function CompleteScreen({ draft, booking, go }: any) {
           <BillRow label={tr("tripFare")} value={formatRupees(tripFare)} />
           <BillRow label={tr("launchOfferShort")} value={`−${formatRupees(fare.discount)}`} green />
           <BillRow label={paymentMethod === "upi" ? tr("payByUpi") : tr("payCashDriver")} value={formatRupees(fare.total)} bold />
+          {REAL ? <BillRow label={paymentStatus === "paid" ? tr("paymentReceived") : tr("paymentPending")} value={paymentStatus === "paid" ? "✓" : "…"} green={paymentStatus === "paid"} /> : null}
         </Card>
         <Text style={[styles.rateLabel, f(800)]}>{tr("howWasDriver")}</Text>
         <Stars rating={stars} onRate={setStars} />
@@ -409,7 +491,7 @@ export function BookingsScreen({ draft, go, onOpenBooking }: any) {
           when: b.scheduledAt ? formatScheduledAt(b.scheduledAt, lang) : bookingDate(b.createdAt, lang),
           route: `${b.pickup.name} → ${b.drop.name}`,
           meta: `${tr(`goods_${b.goodsType}` as StringKey)} ${weightLabel(lang, b.weightKg)} · ${tr(`vehicle_${b.vehicleType}` as StringKey)}`,
-          fare: b.status === "cancelled" ? "—" : formatRupees(b.fare.total),
+          fare: b.status === "cancelled" || b.status === "expired" ? "—" : formatRupees(b.fare.total),
           link: bookingKind(b) === "live" && !farScheduled ? tr("track") : "",
           label: farScheduled ? tr("scheduledFor") : tr(`status_${b.status}` as StringKey),
           booking: b as Booking | undefined,
@@ -544,7 +626,7 @@ export function PaymentsScreen({ draft, setDraft }: any) {
             : <MenuList items={paidTrips.map(b => ({
                 icon: b.paymentMethod,
                 title: `${b.pickup.name} → ${b.drop.name}`,
-                sub: `${b.paymentMethod === "upi" ? tr("upi") : tr("cash")} · ${bookingDate(b.createdAt, lang)}`,
+                sub: `${b.paymentMethod === "upi" ? tr("upi") : tr("cash")} · ${b.paymentStatus === "paid" ? tr("paymentReceived") : tr("paymentPending")} · ${bookingDate(b.createdAt, lang)}`,
                 right: formatRupees(b.fare.total),
                 onPress: () => toast(tr("receiptToast", { route: `${b.pickup.name} → ${b.drop.name}`, fare: formatRupees(b.fare.total) })),
               }))} />

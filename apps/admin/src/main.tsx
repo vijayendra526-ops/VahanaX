@@ -160,9 +160,13 @@ function BookingTable({ rows, nameOf }: { rows: Row[]; nameOf: (id?: string) => 
 function Bookings({ data, nameOf, reload }: any) {
   const [filter, setFilter] = useState("all"); const [sel, setSel] = useState<Row | null>(null);
   const rows = data.bookings.filter((b: Row) => filter === "all" || b.status === filter);
-  const assignable = data.drivers.filter((d: Row) => d.documents_status === "approved");
+  const vehType = new Map<string, string>(data.vehicles.map((v: Row) => [v.driver_id, v.type]));
+  const assignable = data.drivers.filter((d: Row) => d.documents_status === "approved"
+    && (!sel || vehType.get(d.id) === sel.vehicle_type));
+  const selExpired = sel?.status === "requested" && sel?.expires_at
+    && new Date(sel.expires_at).getTime() <= Date.now();
   return <>
-    <div className="row">{["all", "requested", "accepted", "arriving_pickup", "on_the_way", "delivered", "cancelled"].map((s) =>
+    <div className="row">{["all", "requested", "accepted", "arriving_pickup", "on_the_way", "delivered", "cancelled", "expired"].map((s) =>
       <button key={s} className={filter === s ? "chip on" : "chip"} onClick={() => setFilter(s)}>{label(s)}</button>)}</div>
     <div className="card"><table><thead><tr><th>Date</th><th>Farmer</th><th>Pickup → Drop</th><th>Goods</th><th>Amount</th><th>Payment</th><th>Status</th><th></th></tr></thead>
       <tbody>{rows.map((b: Row) => <tr key={b.id}><td>{dt(b.created_at)}</td><td>{nameOf(b.farmer_id)}</td>
@@ -174,7 +178,8 @@ function Bookings({ data, nameOf, reload }: any) {
       <p>{sel.pickup_name} → {sel.drop_name} · {sel.distance_km} km · {label(sel.goods_type)} · {sel.weight_kg} kg</p>
       <p>Farmer: {nameOf(sel.farmer_id)} · Driver: {nameOf(sel.driver_id)} · Pickup OTP: {sel.pickup_otp || "—"} ·
         {sel.scheduled_at ? ` Scheduled: ${dt(sel.scheduled_at)} ·` : ""} {inr(sel.total_fare)} ({label(sel.payment_method)})</p>
-      {sel.status === "requested" && !sel.driver_id && <Assign booking={sel} drivers={assignable} nameOf={nameOf}
+      {selExpired && <p className="muted">This request has expired (no driver in time).</p>}
+      {sel.status === "requested" && !sel.driver_id && !selExpired && <Assign booking={sel} drivers={assignable} nameOf={nameOf}
         done={() => { setSel(null); void reload(); }} />}
       <button onClick={() => setSel(null)}>Close</button></div>}
   </>;
@@ -192,7 +197,7 @@ function Assign({ booking, drivers, nameOf, done }: any) {
         .eq("id", booking.id).eq("status", "requested").is("driver_id", null);
       if (error) setMsg(error.message); else done();
     }}>Assign</button>{msg && <span className="err">{msg}</span>}
-    {!drivers.length && <span className="muted">No approved drivers yet.</span>}</div>;
+    {!drivers.length && <span className="muted">No approved drivers with this vehicle type yet.</span>}</div>;
 }
 
 function Drivers({ data, nameOf, reload }: any) {

@@ -4,7 +4,7 @@ export type ServiceType = "within_district" | "outstation";
 export type GoodsType = "paddy"|"maize"|"banana"|"coconut"|"chilli"|"vegetables"|"cotton"|"turmeric"|"seafood"|"household"|"shop_goods"|"construction"|"furniture"|"other";
 export type SeafoodSubtype = "fish"|"prawns"|"crab"|"mixed";
 export type VehicleType = "tractor_trolley"|"goods_auto"|"mini_truck"|"pickup"|"medium_truck"|"large_truck";
-export type BookingStatus = "requested"|"accepted"|"arriving_pickup"|"loading"|"on_the_way"|"delivered"|"cancelled";
+export type BookingStatus = "requested"|"accepted"|"arriving_pickup"|"loading"|"on_the_way"|"delivered"|"cancelled"|"expired";
 export type WhenType = "now"|"today"|"tomorrow"|"scheduled";
 export interface Place {
   id: string; name: string; noteEn: string; noteTe: string;
@@ -23,7 +23,11 @@ export interface Booking {
   id: string; farmerId: string; driverId?: string; serviceType: ServiceType;
   pickup: Place; drop: Place; goodsType: GoodsType; goodsDetail?: SeafoodSubtype; weightKg: number;
   vehicleType: VehicleType; fare: FareBreakdown; status: BookingStatus;
-  paymentMethod: "cash"|"upi"; loadingHelp: boolean; when: WhenType; createdAt: string; pickupOtp?: string; scheduledAt?: string;
+  paymentMethod: "cash"|"upi"; paymentStatus?: "pending"|"paid"|"failed"|"refunded";
+  loadingHelp: boolean; when: WhenType; createdAt: string; pickupOtp?: string; scheduledAt?: string;
+  /** Open-request deadline; after this drivers no longer see it. */
+  expiresAt?: string;
+  cancelledBy?: "farmer"|"driver"|"admin"; cancelReason?: string;
 }
 export interface DriverProfile { id: string; name: string; phone: string; vehicleType: VehicleType; vehicleNumber: string; rating: number; isOnline: boolean; }
 
