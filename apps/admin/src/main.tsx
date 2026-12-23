@@ -11,7 +11,7 @@ type Row = Record<string, any>;
 type Page = "dashboard" | "bookings" | "drivers" | "documents" | "farmers" | "pricing" | "payments" | "support" | "settings";
 const NAV: [Page, string][] = [
   ["dashboard", "Dashboard"], ["bookings", "Bookings"], ["drivers", "Drivers"],
-  ["documents", "Documents review"], ["farmers", "Farmers"], ["pricing", "Pricing / commission"],
+  ["documents", "Document review"], ["farmers", "Farmers"], ["pricing", "Pricing / commission"],
   ["payments", "Payments"], ["support", "Support"], ["settings", "Settings"],
 ];
 const inr = (n: number) => "₹" + Math.round(n || 0).toLocaleString("en-IN");
@@ -33,7 +33,7 @@ function useData(active: boolean) {
       sb.from("support_tickets").select("*").order("created_at", { ascending: false }),
     ]);
     const firstErr = [b, d, p, v, r].find((x) => x.error)?.error;
-    if (firstErr) setErr(firstErr.message + " — admin migration 0009 run chesara?");
+    if (firstErr) setErr(firstErr.message + " — has admin migration 0009 been run?");
     setData({ bookings: b.data ?? [], drivers: d.data ?? [], profiles: p.data ?? [], vehicles: v.data ?? [], rates: r.data ?? null, tickets: t.data ?? [] });
   };
   useEffect(() => { if (active) void load(); }, [active]);
@@ -66,7 +66,7 @@ function App() {
   }, [user]);
 
   if (!sb) return <div className="center"><div className="card login"><h1>VahanaX Admin</h1>
-    <p>apps/admin/.env lo VITE_SUPABASE_URL mariyu VITE_SUPABASE_ANON_KEY pettandi (.env.example chudandi).</p></div></div>;
+    <p>Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/admin/.env (see .env.example).</p></div></div>;
 
   if (!user) return <div className="center"><form className="card login" onSubmit={async (e) => {
     e.preventDefault(); setMsg("");
@@ -81,8 +81,8 @@ function App() {
   </form></div>;
 
   if (isAdmin === null) return <div className="center">Checking…</div>;
-  if (!isAdmin) return <div className="center"><div className="card login"><h1>Access ledhu</h1>
-    <p>Ee account admin kadhu. Supabase lo mee profile role ni 'admin' ga marchandi (migration 0009 chudandi).</p>
+  if (!isAdmin) return <div className="center"><div className="card login"><h1>No access</h1>
+    <p>This account is not an admin. Set your profile role to 'admin' in Supabase (see migration 0009).</p>
     <button onClick={() => sb.auth.signOut()}>Logout</button></div></div>;
 
   const today = new Date().toDateString();
@@ -111,14 +111,14 @@ function App() {
 
       {page === "dashboard" && <>
         <div className="stats">
-          <Stat t="Iroju bookings" v={todays.length} />
-          <Stat t="Complete ayinavi (iroju)" v={todays.filter((b) => b.status === "delivered").length} />
-          <Stat t="Cancel (iroju)" v={todays.filter((b) => b.status === "cancelled").length} />
-          <Stat t="Iroju amount" v={inr(todays.filter((b) => b.status === "delivered").reduce((s, b) => s + b.total_fare, 0))} />
+          <Stat t="Today's bookings" v={todays.length} />
+          <Stat t="Completed today" v={todays.filter((b) => b.status === "delivered").length} />
+          <Stat t="Cancelled today" v={todays.filter((b) => b.status === "cancelled").length} />
+          <Stat t="Today's amount" v={inr(todays.filter((b) => b.status === "delivered").reduce((s, b) => s + b.total_fare, 0))} />
           <Stat t="Online drivers" v={online} />
           <Stat t="Pending document reviews" v={pendingDocs} />
         </div>
-        <div className="card"><h2>Last 7 days bookings</h2><WeekChart bookings={data.bookings} /></div>
+        <div className="card"><h2>Bookings — last 7 days</h2><WeekChart bookings={data.bookings} /></div>
         <div className="card"><h2>Recent bookings</h2><BookingTable rows={data.bookings.slice(0, 8)} nameOf={nameOf} /></div>
       </>}
 
@@ -150,7 +150,7 @@ function WeekChart({ bookings }: { bookings: Row[] }) {
 }
 
 function BookingTable({ rows, nameOf }: { rows: Row[]; nameOf: (id?: string) => string }) {
-  if (!rows.length) return <p className="muted">Bookings levu.</p>;
+  if (!rows.length) return <p className="muted">No bookings yet.</p>;
   return <table><thead><tr><th>Date</th><th>Farmer</th><th>Pickup → Drop</th><th>Goods</th><th>Vehicle</th><th>Amount</th><th>Status</th></tr></thead>
     <tbody>{rows.map((b) => <tr key={b.id}><td>{dt(b.created_at)}</td><td>{nameOf(b.farmer_id)}</td>
       <td>{b.pickup_name} → {b.drop_name}</td><td>{label(b.goods_type)}{b.goods_detail ? ` (${b.goods_detail})` : ""}</td>
@@ -169,7 +169,7 @@ function Bookings({ data, nameOf, reload }: any) {
         <td>{b.pickup_name} → {b.drop_name}</td><td>{label(b.goods_type)}</td><td>{inr(b.total_fare)}</td>
         <td>{label(b.payment_method)} · {label(b.payment_status)}</td><td><span className="pill">{label(b.status)}</span></td>
         <td><button onClick={() => setSel(b)}>Details</button></td></tr>)}</tbody></table>
-      {!rows.length && <p className="muted">Ee status lo bookings levu.</p>}</div>
+      {!rows.length && <p className="muted">No bookings with this status.</p>}</div>
     {sel && <div className="card"><h2>Booking details</h2>
       <p>{sel.pickup_name} → {sel.drop_name} · {sel.distance_km} km · {label(sel.goods_type)} · {sel.weight_kg} kg</p>
       <p>Farmer: {nameOf(sel.farmer_id)} · Driver: {nameOf(sel.driver_id)} · Pickup OTP: {sel.pickup_otp || "—"} ·
@@ -182,9 +182,9 @@ function Bookings({ data, nameOf, reload }: any) {
 
 function Assign({ booking, drivers, nameOf, done }: any) {
   const [driverId, setDriverId] = useState(""); const [msg, setMsg] = useState("");
-  return <div className="row"><strong>Manual driver assign:</strong>
+  return <div className="row"><strong>Assign driver manually:</strong>
     <select value={driverId} onChange={(e) => setDriverId(e.target.value)}>
-      <option value="">Driver select cheyandi</option>
+      <option value="">Select a driver</option>
       {drivers.map((d: Row) => <option key={d.id} value={d.id}>{nameOf(d.id)}{d.is_online ? " (online)" : ""}</option>)}
     </select>
     <button className="primary" disabled={!driverId} onClick={async () => {
@@ -192,7 +192,7 @@ function Assign({ booking, drivers, nameOf, done }: any) {
         .eq("id", booking.id).eq("status", "requested").is("driver_id", null);
       if (error) setMsg(error.message); else done();
     }}>Assign</button>{msg && <span className="err">{msg}</span>}
-    {!drivers.length && <span className="muted">Approved drivers leru.</span>}</div>;
+    {!drivers.length && <span className="muted">No approved drivers yet.</span>}</div>;
 }
 
 function Drivers({ data, nameOf, reload }: any) {
@@ -205,8 +205,8 @@ function Drivers({ data, nameOf, reload }: any) {
         <td>{inr(t.reduce((s: number, b: Row) => s + b.total_fare, 0))}</td>
         <td><span className="pill">{label(d.documents_status)}</span></td>
         <td>{d.is_online ? "Online" : "Offline"}</td>
-        <td>{d.is_online && <button onClick={async () => { await sb!.from("drivers").update({ is_online: false }).eq("id", d.id); void reload(); }}>Offline chey</button>}</td></tr>; })}
-    </tbody></table>{!data.drivers.length && <p className="muted">Drivers leru.</p>}</div>;
+        <td>{d.is_online && <button onClick={async () => { await sb!.from("drivers").update({ is_online: false }).eq("id", d.id); void reload(); }}>Set offline</button>}</td></tr>; })}
+    </tbody></table>{!data.drivers.length && <p className="muted">No drivers yet.</p>}</div>;
 }
 
 const DOCS: [string, string][] = [["rc", "RC"], ["licence", "Driving licence"], ["insurance", "Insurance"]];
@@ -228,7 +228,7 @@ function Documents({ data, nameOf, reload }: any) {
   };
   const list = data.drivers.filter((d: Row) => d.documents_status !== "not_uploaded");
   return <>{msg && <p className="err">{msg}</p>}
-    {!list.length && <div className="card"><p className="muted">Document reviews levu.</p></div>}
+    {!list.length && <div className="card"><p className="muted">No document reviews yet.</p></div>}
     {list.map((d: Row) => <div className="card" key={d.id}>
       <div className="row"><strong>{nameOf(d.id)}</strong><span className="pill">{label(d.documents_status)}</span>
         <span className="muted">{dt(d.documents_reviewed_at)}</span></div>
@@ -236,7 +236,7 @@ function Documents({ data, nameOf, reload }: any) {
         return <div key={key} className="doc"><strong>{title}</strong>
           <span className="pill">{label(d[`${key}_document_status`])}</span>
           {path ? (urls[path] ? <a href={urls[path]} target="_blank" rel="noreferrer"><img src={urls[path]} alt={title} /></a>
-            : <button onClick={() => void view(path)}>Photo chudu</button>) : <span className="muted">Upload cheyaledhu</span>}
+            : <button onClick={() => void view(path)}>View photo</button>) : <span className="muted">Not uploaded</span>}
         </div>; })}</div>
       {d.documents_status === "pending" && <div className="row">
         <button className="primary" onClick={() => void decide(d, true)}>Approve</button>
@@ -250,13 +250,13 @@ function Farmers({ data }: any) {
     <tbody>{farmers.map((p: Row) => { const bs = data.bookings.filter((b: Row) => b.farmer_id === p.id);
       return <tr key={p.id}><td>{p.full_name || "—"}</td><td>{p.phone}</td><td>{bs.length}</td>
         <td>{dt(bs[0]?.created_at)}</td><td>{p.phone && <a href={`tel:${p.phone}`}>Call</a>}</td></tr>; })}</tbody></table>
-    {!farmers.length && <p className="muted">Farmers leru.</p>}</div>;
+    {!farmers.length && <p className="muted">No farmers yet.</p>}</div>;
 }
 
 function Pricing({ rates, reload }: any) {
   const [form, setForm] = useState<Row | null>(null); const [msg, setMsg] = useState("");
   useEffect(() => { if (rates) setForm(JSON.parse(JSON.stringify(rates))); }, [rates]);
-  if (!form) return <div className="card"><p className="muted">Rates load avuthunnayi…</p></div>;
+  if (!form) return <div className="card"><p className="muted">Loading rates…</p></div>;
   const setRate = (veh: string, field: string, v: string) =>
     setForm({ ...form, rates: { ...form.rates, [veh]: { ...form.rates[veh], [field]: Number(v) } } });
   return <div className="card"><h2>Vehicle rates</h2>
@@ -267,7 +267,7 @@ function Pricing({ rates, reload }: any) {
       <td>{r.per_hour !== undefined
         ? <input type="number" value={r.per_hour} onChange={(e) => setRate(veh, "per_hour", e.target.value)} /> : "—"}</td></tr>)}</tbody></table>
     <div className="grid2">
-      <label>Commission % (decide ayyaka pettandi, empty = inka ledhu)
+      <label>Commission % (set once decided; empty = not set yet)
         <input type="number" step="0.5" value={form.commission_percent ?? ""}
           onChange={(e) => setForm({ ...form, commission_percent: e.target.value === "" ? null : Number(e.target.value) })} /></label>
       <label>Loading help fee (₹)<input type="number" value={form.loading_help_fee}
@@ -277,13 +277,13 @@ function Pricing({ rates, reload }: any) {
     </div>
     {msg && <p>{msg}</p>}
     <button className="primary" onClick={async () => {
-      if (!confirm("Rates marchala? Kotha bookings ke apply avuthayi.")) return;
+      if (!confirm("Update rates? The new rates will apply to new bookings.")) return;
       const { error } = await sb!.from("rate_config").update({
         rates: form.rates, commission_percent: form.commission_percent,
         loading_help_fee: form.loading_help_fee, launch_discount: form.launch_discount,
         updated_at: new Date().toISOString(),
       }).eq("id", 1);
-      setMsg(error ? error.message : "Save ayindi."); if (!error) void reload();
+      setMsg(error ? error.message : "Saved."); if (!error) void reload();
     }}>Save rates</button></div>;
 }
 
@@ -294,23 +294,23 @@ function Payments({ data }: any) {
   const total = sum(done);
   return <>
     <div className="stats">
-      <Stat t="Total (complete trips)" v={inr(total)} />
+      <Stat t="Total (completed trips)" v={inr(total)} />
       <Stat t="Cash" v={inr(sum(done.filter((b: Row) => b.payment_method === "cash")))} />
       <Stat t="UPI" v={inr(sum(done.filter((b: Row) => b.payment_method === "upi")))} />
-      <Stat t="Mana commission" v={commission == null ? "Inka decide cheyaledhu" : inr((total * commission) / 100)} />
-      <Stat t="Driver ki ivvalsindi" v={commission == null ? "—" : inr(total - (total * commission) / 100)} />
+      <Stat t="Our commission" v={commission == null ? "Not decided yet" : inr((total * commission) / 100)} />
+      <Stat t="Payable to drivers" v={commission == null ? "—" : inr(total - (total * commission) / 100)} />
     </div>
     <div className="card"><table><thead><tr><th>Date</th><th>Route</th><th>Method</th><th>Status</th><th>Amount</th></tr></thead>
       <tbody>{done.map((b: Row) => <tr key={b.id}><td>{dt(b.created_at)}</td><td>{b.pickup_name} → {b.drop_name}</td>
         <td>{label(b.payment_method)}</td><td>{label(b.payment_status)}</td><td>{inr(b.total_fare)}</td></tr>)}</tbody></table>
-      {!done.length && <p className="muted">Complete trips levu.</p>}</div>
+      {!done.length && <p className="muted">No completed trips yet.</p>}</div>
   </>;
 }
 
 function Support({ tickets, nameOf, reload }: any) {
   return <div className="card">
-    {!tickets.length && <p className="muted">Support tickets levu. (support_tickets table migration 0009 lo undi.)</p>}
-    {!!tickets.length && <table><thead><tr><th>Date</th><th>Evaru</th><th>Problem</th><th>Status</th><th></th></tr></thead>
+    {!tickets.length && <p className="muted">No support tickets yet. (The support_tickets table is created by migration 0009.)</p>}
+    {!!tickets.length && <table><thead><tr><th>Date</th><th>From</th><th>Problem</th><th>Status</th><th></th></tr></thead>
       <tbody>{tickets.map((t: Row) => <tr key={t.id}><td>{dt(t.created_at)}</td><td>{nameOf(t.user_id)}</td>
         <td>{t.subject}{t.message ? ` — ${t.message}` : ""}</td><td><span className="pill">{label(t.status)}</span></td>
         <td>{t.status !== "solved" && <button onClick={async () => {
@@ -322,12 +322,12 @@ function Support({ tickets, nameOf, reload }: any) {
 function Settings({ data }: any) {
   const admins = data.profiles.filter((p: Row) => p.role === "admin");
   return <div className="card">
-    <p><strong>Service area:</strong> Krishna District (pickup). Expand cheyali ante app geofence marchali.</p>
-    <p><strong>Mandi rates:</strong> Farmer app home lo Agmarknet nunchi vastayi.</p>
+    <p><strong>Service area:</strong> Krishna District (pickup). To expand it, update the app geofence.</p>
+    <p><strong>Mandi rates:</strong> Shown on the farmer app home screen, sourced from Agmarknet.</p>
     <h2>Admin users</h2>
     {admins.map((p: Row) => <p key={p.id}>{p.full_name || p.phone}</p>)}
-    {!admins.length && <p className="muted">Admin users leru.</p>}
-    <p className="muted">Kotha admin add cheyali ante Supabase SQL lo aa profile role ni 'admin' ga marchandi (migration 0009 header chudandi).</p>
+    {!admins.length && <p className="muted">No admin users yet.</p>}
+    <p className="muted">To add a new admin, set that profile's role to 'admin' in Supabase SQL (see the migration 0009 header).</p>
   </div>;
 }
 
