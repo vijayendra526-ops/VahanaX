@@ -33,7 +33,7 @@ function useData(active: boolean) {
       sb.from("support_tickets").select("*").order("created_at", { ascending: false }),
     ]);
     const firstErr = [b, d, p, v, r].find((x) => x.error)?.error;
-    if (firstErr) setErr(firstErr.message + " — has admin migration 0009 been run?");
+    if (firstErr) setErr("Something went wrong. Please refresh.");
     setData({ bookings: b.data ?? [], drivers: d.data ?? [], profiles: p.data ?? [], vehicles: v.data ?? [], rates: r.data ?? null, tickets: t.data ?? [] });
   };
   useEffect(() => { if (active) void load(); }, [active]);
@@ -66,7 +66,7 @@ function App() {
   }, [user]);
 
   if (!sb) return <div className="center"><div className="card login"><h1>VahanaX Admin</h1>
-    <p>Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/admin/.env (see .env.example).</p></div></div>;
+    <p>Service unavailable. Please try again later.</p></div></div>;
 
   if (!user) return <div className="center"><form className="card login" onSubmit={async (e) => {
     e.preventDefault(); setMsg("");
@@ -82,7 +82,7 @@ function App() {
 
   if (isAdmin === null) return <div className="center">Checking…</div>;
   if (!isAdmin) return <div className="center"><div className="card login"><h1>No access</h1>
-    <p>This account is not an admin. Set your profile role to 'admin' in Supabase (see migration 0009).</p>
+    <p>This account does not have admin access.</p>
     <button onClick={() => sb.auth.signOut()}>Logout</button></div></div>;
 
   const today = new Date().toDateString();
@@ -267,7 +267,7 @@ function Pricing({ rates, reload }: any) {
       <td>{r.per_hour !== undefined
         ? <input type="number" value={r.per_hour} onChange={(e) => setRate(veh, "per_hour", e.target.value)} /> : "—"}</td></tr>)}</tbody></table>
     <div className="grid2">
-      <label>Commission % (set once decided; empty = not set yet)
+      <label>Commission %
         <input type="number" step="0.5" value={form.commission_percent ?? ""}
           onChange={(e) => setForm({ ...form, commission_percent: e.target.value === "" ? null : Number(e.target.value) })} /></label>
       <label>Loading help fee (₹)<input type="number" value={form.loading_help_fee}
@@ -309,7 +309,7 @@ function Payments({ data }: any) {
 
 function Support({ tickets, nameOf, reload }: any) {
   return <div className="card">
-    {!tickets.length && <p className="muted">No support tickets yet. (The support_tickets table is created by migration 0009.)</p>}
+    {!tickets.length && <p className="muted">No support tickets yet.</p>}
     {!!tickets.length && <table><thead><tr><th>Date</th><th>From</th><th>Problem</th><th>Status</th><th></th></tr></thead>
       <tbody>{tickets.map((t: Row) => <tr key={t.id}><td>{dt(t.created_at)}</td><td>{nameOf(t.user_id)}</td>
         <td>{t.subject}{t.message ? ` — ${t.message}` : ""}</td><td><span className="pill">{label(t.status)}</span></td>
@@ -322,12 +322,11 @@ function Support({ tickets, nameOf, reload }: any) {
 function Settings({ data }: any) {
   const admins = data.profiles.filter((p: Row) => p.role === "admin");
   return <div className="card">
-    <p><strong>Service area:</strong> Krishna District (pickup). To expand it, update the app geofence.</p>
-    <p><strong>Mandi rates:</strong> Shown on the farmer app home screen, sourced from Agmarknet.</p>
+    <p><strong>Service area:</strong> Krishna District (pickup).</p>
+    <p><strong>Mandi rates:</strong> Shown on the farmer app home screen.</p>
     <h2>Admin users</h2>
     {admins.map((p: Row) => <p key={p.id}>{p.full_name || p.phone}</p>)}
     {!admins.length && <p className="muted">No admin users yet.</p>}
-    <p className="muted">To add a new admin, set that profile's role to 'admin' in Supabase SQL (see the migration 0009 header).</p>
   </div>;
 }
 
