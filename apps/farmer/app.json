@@ -20,6 +20,14 @@
     "platforms": [
       "ios",
       "android"
+    ],
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#0B2A5B"
+        }
+      ]
     ]
   }
 }

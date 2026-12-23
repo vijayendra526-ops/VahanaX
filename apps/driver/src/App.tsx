@@ -8,10 +8,11 @@ import { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800Ext
 import { NotoSansTelugu_500Medium, NotoSansTelugu_600SemiBold, NotoSansTelugu_700Bold, NotoSansTelugu_800ExtraBold } from "@expo-google-fonts/noto-sans-telugu";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { colors, type Booking, type BookingStatus, type Language } from "@vahanax/shared";
-import { BottomNav, LangContext, ToastProvider, useT, useToast } from "./components/ui";
+import { BottomNav, LangContext, ToastProvider, useLang, useT, useToast } from "./components/ui";
 import { LoginScreen, OtpScreen, SplashScreen } from "./screens/AuthScreens";
 import { DriverAccountScreen, DriverCompleteScreen, DriverHomeScreen, DriverTripScreen, EarningsScreen, PickupScreen, RegistrationScreen, RequestScreen } from "./screens/DriverScreens";
 import { DEMO_REQUEST, api, mockApi } from "./services/mockApi";
+import { addPushTapListener, registerForPushNotifications, unregisterPushNotifications } from "./services/pushNotifications";
 
 type Screen = "splash" | "login" | "otp" | "registration" | "home" | "request" | "pickup" | "trip" | "complete" | "earnings" | "account";
 const TAB_SCREENS: Screen[] = ["home", "earnings", "account"];
@@ -43,7 +44,7 @@ export default function App() {
 }
 
 function DriverApp() {
-  const tr = useT(); const toast = useToast();
+  const tr = useT(); const toast = useToast(); const { lang } = useLang();
   const [screen, setScreen] = useState<Screen>("splash");
   const [phone, setPhone] = useState("");
   const [online, setOnlineState] = useState(false);
@@ -165,6 +166,16 @@ function DriverApp() {
     }
   };
 
+  // Push: tapping a new-request notification opens that request (when
+  // online and not mid-trip); otherwise it just lands on home.
+  useEffect(() => addPushTapListener(data => {
+    if (data.event !== "new_request" || !online) { if (TAB_SCREENS.includes(screenRef.current)) go("home"); return; }
+    if (!TAB_SCREENS.includes(screenRef.current)) return;
+    api.incomingRequest()
+      .then(b => { if (b && TAB_SCREENS.includes(screenRef.current)) showRequest(b); else go("home"); })
+      .catch(() => go("home"));
+  }), [online, go, showRequest]);
+
   const respond = async (accept: boolean): Promise<boolean> => {
     if (!supabase) {
       mockApi.respondToRequest(request.id, accept);
@@ -226,6 +237,7 @@ function DriverApp() {
    */
   const enterApp = async () => {
     if (!supabase) { go("home"); return; }
+    void registerForPushNotifications(lang);
     try {
       const state = await api.driverState();
       setOnlineState(state.isOnline);
@@ -272,6 +284,7 @@ function DriverApp() {
           try { await api.setOnline(false); } catch { /* still sign out */ }
         }
         setOnlineState(false); setRequest(DEMO_REQUEST);
+        await unregisterPushNotifications();
         await api.signOut().catch(() => undefined);
         go("login");
       }} />}

@@ -5,8 +5,9 @@ import { placeDistanceKm } from "../catalog";
 import { isRequestVisibleNow } from "../schedule";
 import type {
   Booking, BookingStatus, DocumentStatus, DriverDocumentState, DriverDocumentType,
-  DriverLocation, GoodsType, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
+  DriverLocation, GoodsType, Language, Place, SeafoodSubtype, ServiceType, VehicleType, WhenType,
 } from "../types";
+import type { PushEvent } from "../notifications";
 import { getBackendConfig, type BackendMode } from "./config";
 import { getSupabaseClient, type SessionStorage } from "./supabaseClient";
 
@@ -107,6 +108,11 @@ export interface VahanaXServices {
   driverDocuments(): Promise<DriverDocumentState | null>;
   /** Upload one document image; status moves to pending review. */
   uploadDriverDocument(type: DriverDocumentType, file: { uri: string; mimeType?: string | null }): Promise<DriverDocumentState>;
+  /** Save this device's Expo push token (push_tokens, migration 0010).
+   *  Never throws: missing table/permission must not break the app. */
+  registerPushToken(input: { token: string; platform?: string; language: Language }): Promise<{ ok: true }>;
+  /** Remove this device's token (logout). Never throws. */
+  unregisterPushToken(token: string): Promise<{ ok: true }>;
 }
 
 const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -199,6 +205,9 @@ async profile() { return mockProfile; },
       const doc = { path: "demo", status: "pending" as DocumentStatus };
       return { status: "pending", documents: { rc: doc, licence: doc, insurance: doc } };
     },
+    // Mock: no push backend; demo flow unchanged.
+    async registerPushToken() { return { ok: true }; },
+    async unregisterPushToken() { return { ok: true }; },
   };
 }
 
@@ -276,6 +285,17 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
       .select(DOC_COLUMNS).eq("id", driverId).maybeSingle();
     if (error || !data) return null; // migration 0008 not run yet
     return rowToDocuments(data as Row);
+  };
+
+  /**
+   * Fire-and-forget push trigger. The send-push Edge Function verifies the
+   * caller, resolves recipients and calls the Expo push API; the client
+   * never reads other users' tokens. A missing function/table (migration
+   * 0010 / deploy pending) must never fail a booking action.
+   */
+  const notifyBookingEvent = (bookingId: string, event: PushEvent): void => {
+    void client.functions.invoke("send-push", { body: { bookingId, event } })
+      .catch(() => undefined);
   };
 
   const services: VahanaXServices = {
@@ -356,7 +376,13 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         pickup_otp: String(Math.floor(1000 + Math.random() * 9000)),
       }).select().single();
       throwIf(error);
-      return bookingRowToBooking(data as Row);
+      const booking = bookingRowToBooking(data as Row);
+      // Push online drivers, unless scheduled beyond the 2h window (they
+      // would not see it in the app yet either).
+      if (isRequestVisibleNow(booking.scheduledAt)) {
+        notifyBookingEvent(booking.id, "new_request");
+      }
+      return booking;
     },
     async listBookings() {
       // RLS limits rows to bookings where the user is farmer or driver.
@@ -374,6 +400,10 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
     async updateBookingStatus(id, status) {
       const { error } = await client.from("bookings").update({ status }).eq("id", id);
       throwIf(error);
+      // Farmer push: driver reached pickup / trip completed. (Accept is
+      // notified in respondToRequest; other transitions stay silent.)
+      if (status === "loading") notifyBookingEvent(id, "driver_arrived");
+      else if (status === "delivered") notifyBookingEvent(id, "trip_completed");
       return { ok: true, status };
     },
     subscribeBooking(id, onChange) {
@@ -431,6 +461,7 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         .select().maybeSingle();
       throwIf(error);
       if (!data) throw new Error("This request was already taken by another driver.");
+      notifyBookingEvent(id, "driver_accepted");
       return { ok: true, accept };
     },
     async updateTripStatus(id, status) {
@@ -594,6 +625,27 @@ export function createSupabaseServices(client: SupabaseClient, role: AppRole): V
         throw new Error(error.message);
       }
       return rowToDocuments(data as Row);
+    },
+    async registerPushToken(input) {
+      try {
+        const userId = await requireUserId();
+        const { error } = await client.from("push_tokens").upsert({
+          user_id: userId, role, token: input.token,
+          platform: input.platform ?? null, language: input.language,
+          last_seen_at: new Date().toISOString(),
+        }, { onConflict: "token" });
+        // Migration 0010 not run yet: warn once, keep the app working.
+        if (error) console.warn("[VahanaX] push token not saved:", error.message);
+      } catch { /* signed out / offline: next login retries */ }
+      return { ok: true };
+    },
+    async unregisterPushToken(token) {
+      try {
+        const userId = await requireUserId();
+        await client.from("push_tokens").delete()
+          .eq("token", token).eq("user_id", userId);
+      } catch { /* logout must proceed regardless */ }
+      return { ok: true };
     },
   };
   return services;

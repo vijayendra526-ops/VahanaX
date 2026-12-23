@@ -23,3 +23,13 @@ Razorpay) in simple English/Roman Telugu.
 Expo reads `.env` from each app folder (`apps/farmer/.env`,
 `apps/driver/.env`); copy the `.env.example` next to it. Never commit `.env`,
 never put the `service_role` key in an app.
+
+## Push notifications
+
+Migration `0010_push_tokens.sql` + Edge Function
+`supabase/functions/send-push` (`supabase functions deploy send-push`).
+Apps register their Expo token after login; booking events trigger the
+function, which sends via the Expo push API: new request -> online,
+document-approved drivers; accepted / arrived / completed -> farmer.
+Remote push needs a dev/production build with an EAS projectId
+(`eas init`); in Expo Go / mock mode registration quietly no-ops.

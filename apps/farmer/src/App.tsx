@@ -12,6 +12,7 @@ import { LoginScreen, OtpScreen, ProfileSetupScreen, SplashScreen } from "./scre
 import { HomeScreen, LoadScreen, ReviewScreen, RouteScreen, VehicleScreen } from "./screens/BookingScreens";
 import { AccountScreen, AssignedScreen, BookingsScreen, CompleteScreen, FindingScreen, PaymentsScreen, TrackingScreen, WalletScreen } from "./screens/TripScreens";
 import { api, mockApi } from "./services/mockApi";
+import { addPushTapListener, registerForPushNotifications, unregisterPushNotifications } from "./services/pushNotifications";
 import type { BookingDraft, FarmerScreen } from "./types";
 
 // Prototype defaults: Kaikalur -> Gudivada, paddy 1 tonne, now, loading help on, mini truck, UPI.
@@ -60,6 +61,10 @@ function FarmerApp() {
   const [booking, setBooking] = useState<Booking | null>(null);
   const go = useCallback((s: FarmerScreen) => setScreen(s), []);
   const busyRef = useRef(false); // double-tap must not create two bookings
+
+  // Push: tapping a driver accepted/arrived/completed notification opens
+  // Bookings, where the live booking row routes to the right screen.
+  useEffect(() => addPushTapListener(() => go("bookings")), [go]);
 
   const book = async () => {
     // Final geofence check: pickup inside Krishna District (drop may be outside).
@@ -151,6 +156,7 @@ function FarmerApp() {
       <StatusBar style={screen === "splash" ? "light" : "dark"} />
       {screen === "splash" && <SplashScreen onDone={async () => {
         if (!await api.hasSession().catch(() => false)) { go("login"); return; }
+        void registerForPushNotifications(lang);
         // Real mode: first login with no name -> ask details before home.
         if (api.mode === "supabase") {
           const p = await api.profile().catch(() => null);
@@ -162,6 +168,7 @@ function FarmerApp() {
       {screen === "otp" && <OtpScreen phone={phone} onBack={() => go("login")}
         onVerified={async () => {
           toast(tr("welcomeToast"));
+          void registerForPushNotifications(lang);
           if (api.mode === "supabase") {
             const p = await api.profile().catch(() => null);
             if (p && !p.name?.trim()) { go("profileSetup"); return; }
@@ -187,7 +194,7 @@ function FarmerApp() {
       {screen === "bookings" && <BookingsScreen draft={draft} go={go} onOpenBooking={openBooking} />}
       {screen === "wallet" && <WalletScreen go={go} />}
       {screen === "payments" && <PaymentsScreen draft={draft} setDraft={setDraft} />}
-      {screen === "account" && <AccountScreen draft={draft} go={go} onLogout={async () => { await api.signOut().catch(() => undefined); go("login"); }} />}
+      {screen === "account" && <AccountScreen draft={draft} go={go} onLogout={async () => { await unregisterPushNotifications(); await api.signOut().catch(() => undefined); go("login"); }} />}
       {showTabs && (
         <BottomNav active={screen} onSelect={k => go(k as FarmerScreen)} tabs={[
           { key: "home", icon: "home", label: tr("home") },

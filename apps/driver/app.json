@@ -27,6 +27,12 @@
         {
           "photosPermission": "VahanaX Driver needs photo access so you can upload your RC, driving licence and insurance documents for review."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0B2A5B"
+        }
       ]
     ]
   }

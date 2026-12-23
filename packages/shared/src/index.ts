@@ -6,4 +6,5 @@ export * from "./mandi";
 export * from "./pricing";
 export * from "./schedule";
 export * from "./i18n";
+export * from "./notifications";
 export * from "./backend";
