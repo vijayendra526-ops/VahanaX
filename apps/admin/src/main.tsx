@@ -44,6 +44,7 @@ function App() {
   const [user, setUser] = useState<Row | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [page, setPage] = useState<Page>("dashboard");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
   const { data, err, reload } = useData(!!user && isAdmin === true);
@@ -90,15 +91,21 @@ function App() {
   const online = data.drivers.filter((d) => d.is_online).length;
 
   return <div className="shell">
-    <aside>
-      <div className="logo">VAHANAX</div><div className="sub">Admin · Krishna District</div>
-      {NAV.map(([id, t]) => <button key={id} className={page === id ? "nav on" : "nav"} onClick={() => setPage(id)}>
+    <div className="topbar">
+      <button className="hamburger" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>☰</button>
+      <div className="logo">VAHANAX</div><span className="topbar-sub">Admin</span>
+    </div>
+    {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
+    <aside className={menuOpen ? "open" : ""}>
+      <div className="aside-head"><div><div className="logo">VAHANAX</div><div className="sub">Admin · Krishna District</div></div>
+        <button className="close-menu" aria-label="Close menu" onClick={() => setMenuOpen(false)}>✕</button></div>
+      {NAV.map(([id, t]) => <button key={id} className={page === id ? "nav on" : "nav"} onClick={() => { setPage(id); setMenuOpen(false); }}>
         {t}{id === "documents" && pendingDocs > 0 && <span className="badge">{pendingDocs}</span>}</button>)}
       <button className="nav logout" onClick={() => sb.auth.signOut()}>Logout</button>
     </aside>
     <main>
       <header><h1>{NAV.find(([id]) => id === page)?.[1]}</h1>
-        <span className="muted">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span>
+        <span className="muted date">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span>
         <button onClick={() => void reload()}>Refresh</button></header>
       {err && <p className="err">{err}</p>}
 
