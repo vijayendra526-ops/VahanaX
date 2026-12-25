@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
@@ -51,6 +51,7 @@ export default function App() {
 }
 
 function FarmerApp() {
+  const { width } = useWindowDimensions();
   const tr = useT(); const toast = useToast(); const { lang } = useLang();
   const langOf = () => lang;
   const [screen, setScreen] = useState<FarmerScreen>("splash");
@@ -168,8 +169,11 @@ function FarmerApp() {
     : colors.scrollBg;
   const showTabs = TAB_SCREENS.includes(screen);
 
+  // Responsive: phone design stays as approved; on tablet/large screens
+  // the app column is capped and centred instead of stretching.
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={["top", "left", "right"]}>
+    <View style={{ flex: 1, backgroundColor: bg, alignItems: "center" }}>
+    <SafeAreaView style={{ flex: 1, width: Math.min(width, 640), backgroundColor: bg }} edges={["top", "left", "right"]}>
       <StatusBar style={screen === "splash" ? "light" : "dark"} />
       {screen === "splash" && <SplashScreen onDone={async () => {
         if (!await api.hasSession().catch(() => false)) { go("login"); return; }
@@ -226,5 +230,6 @@ function FarmerApp() {
         ]} />
       )}
     </SafeAreaView>
+    </View>
   );
 }

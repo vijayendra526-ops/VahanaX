@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { DEFAULT_RATE_CONFIG, DEMO_PLACES, GOODS_TYPES, SAMPLE_MANDI_RATES, SEAFOOD_SUBTYPES, VEHICLES, colors, estimateFare, fetchKrishnaMandiRates, formatRupees, parseArrivalDate, isInKrishnaDistrict, placeDistanceKm, recommendVehicle, travelMins, weightLabel, SCHEDULE_HOURS, defaultScheduledAt, formatScheduledAt, scheduleDays, slotLabel,
   type Booking, type GoodsType, type RateConfig, type SeafoodSubtype, type MandiRate, type Place, type StringKey, type VehicleType, type WhenType } from "@vahanax/shared";
 import { AppHead, BillRow, Card, Chip, GradientFill, Icon, Label, MockMap, PrimaryButton, RouteSummary, Toggle, VehicleArt, shadows, useF, useLang, useT, useToast, type IconName } from "../components/ui";
@@ -29,6 +29,7 @@ let pickupManuallyChanged = false;
 
 // ---------------- Home ----------------
 export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDraft: (d: BookingDraft) => void; go: (s: any) => void }) {
+  const { width } = useWindowDimensions();
   const tr = useT(); const f = useF(); const { lang } = useLang();
   const REAL = api.mode === "supabase";
   const [latest, setLatest] = useState<Booking | null>(null);
@@ -72,7 +73,8 @@ export function HomeScreen({ draft, setDraft, go }: { draft: BookingDraft; setDr
           <Pressable disabled={outsideArea} style={[styles.promoBtn, outsideArea && { opacity: 0.45 }]} onPress={() => go("route")}>
             <Text style={[styles.promoBtnText, f(800)]}>{tr("knowMore")}</Text>
           </Pressable>
-          <View style={styles.promoArt}><VehicleArt type="medium_truck" width={190} /></View>
+          {/* Small phones: shrink the truck so it never covers the button. */}
+          <View style={styles.promoArt}><VehicleArt type="medium_truck" width={width < 360 ? 128 : 190} /></View>
         </View>
         <Pressable onPress={() => setPicker("pickup")} style={styles.pickupCard}>
           <Icon name="pin" size={30} color={colors.green} />

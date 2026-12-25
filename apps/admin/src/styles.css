@@ -59,3 +59,13 @@ a { color: #0a4fd6; }
   table { font-size: 13px; }
   .chart { gap: 6px; }
 }
+/* Small tablets: slimmer sidebar so tables keep usable width. */
+@media (min-width: 761px) and (max-width: 900px) {
+  aside { width: 200px; }
+  main { padding: 20px; }
+}
+/* Small phones: two stat cards per row instead of one stretched card. */
+@media (max-width: 480px) {
+  .stats { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  .statv { font-size: 24px; }
+}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Location from "expo-location";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -44,6 +44,7 @@ export default function App() {
 }
 
 function DriverApp() {
+  const { width } = useWindowDimensions();
   const tr = useT(); const toast = useToast(); const { lang } = useLang();
   const [screen, setScreen] = useState<Screen>("splash");
   const [phone, setPhone] = useState("");
@@ -288,8 +289,11 @@ function DriverApp() {
     : colors.scrollBg;
   const showTabs = TAB_SCREENS.includes(screen);
 
+  // Responsive: phone design stays as approved; on tablet/large screens
+  // the app column is capped and centred instead of stretching.
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={["top", "left", "right"]}>
+    <View style={{ flex: 1, backgroundColor: bg, alignItems: "center" }}>
+    <SafeAreaView style={{ flex: 1, width: Math.min(width, 640), backgroundColor: bg }} edges={["top", "left", "right"]}>
       <StatusBar style={screen === "splash" ? "light" : "dark"} />
       {screen === "splash" && <SplashScreen onDone={async () => {
         if (await api.hasSession().catch(() => false)) await enterApp();
@@ -328,5 +332,6 @@ function DriverApp() {
         ]} />
       )}
     </SafeAreaView>
+    </View>
   );
 }
